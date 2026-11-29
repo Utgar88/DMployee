@@ -30,6 +30,20 @@ enum Skill {
 
   /// The skill stored under [name], or null for an unknown name.
   static Skill? fromName(Object? name) => values.asNameMap()[name];
+
+  /// All skills in German alphabetical order, for showing them. The
+  /// declaration order follows the English names of the SRD.
+  static final List<Skill> alphabetical = List.unmodifiable(
+    [...values]..sort((a, b) => _sortKey(a.label).compareTo(_sortKey(b.label))),
+  );
+
+  /// Umlauts sort like their base letter, as in German dictionaries.
+  static String _sortKey(String label) => label
+      .toLowerCase()
+      .replaceAll('ä', 'a')
+      .replaceAll('ö', 'o')
+      .replaceAll('ü', 'u')
+      .replaceAll('ß', 'ss');
 }
 
 /// How well a character knows a skill.

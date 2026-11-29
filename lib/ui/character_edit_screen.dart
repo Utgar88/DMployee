@@ -477,7 +477,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
           key: const Key('passive-perception'),
           style: theme.textTheme.bodyMedium,
         ),
-        for (final skill in Skill.values)
+        for (final skill in Skill.alphabetical)
           Row(
             children: [
               IconButton(

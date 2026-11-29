@@ -41,6 +41,30 @@ void main() {
       }
     });
 
+    test('Für die Anzeige gibt es die Fertigkeiten nach dem deutschen '
+        'Alphabet; Umlaute zählen wie der Grundbuchstabe', () {
+      expect(Skill.alphabetical.map((s) => s.label), [
+        'Akrobatik',
+        'Arkane Kunde',
+        'Athletik',
+        'Auftreten',
+        'Einschüchtern',
+        'Fingerfertigkeit',
+        'Geschichte',
+        'Heilkunde',
+        'Heimlichkeit',
+        'Mit Tieren umgehen',
+        'Motiv erkennen',
+        'Nachforschungen',
+        'Naturkunde',
+        'Religion',
+        'Täuschen',
+        'Überlebenskunst',
+        'Überzeugen',
+        'Wahrnehmung',
+      ]);
+    });
+
     test('Ungeübt zählt nur der Modifikator, geübt kommt der Übungsbonus '
         'dazu, Expertise verdoppelt ihn', () {
       final character = borin();

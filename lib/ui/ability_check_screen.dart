@@ -26,7 +26,7 @@ class CheckCandidate {
 /// The checks to choose from: the six abilities, then the skills.
 final _kinds = [
   for (final ability in Ability.values) CheckKind.ability(ability),
-  for (final skill in Skill.values) CheckKind.skill(skill),
+  for (final skill in Skill.alphabetical) CheckKind.skill(skill),
 ];
 
 /// `Wahrnehmung (WE)` or `Stärke`.
