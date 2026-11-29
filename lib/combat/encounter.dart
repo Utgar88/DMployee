@@ -16,6 +16,7 @@ import 'attack.dart';
 import 'buff.dart';
 import 'combatant.dart';
 import 'condition.dart';
+import 'cover.dart';
 import 'damage.dart';
 import 'encounter_store.dart';
 
@@ -1114,7 +1115,8 @@ class Encounter {
   /// [Combatant.saveBonus]) and the save bonuses of their effects (bonus
   /// dice are rolled before the d20). A total that reaches [dc] succeeds; a
   /// natural 20 or 1 has no special effect. [modes] holds advantage or
-  /// disadvantage chosen per target, e.g. for cover.
+  /// disadvantage chosen per target, [cover] the cover per target (+2 or
+  /// +5 on dexterity saves).
   ///
   /// Unless [applyConditions] is false: conditions like Gelähmt make
   /// strength and dexterity saves fail without a roll, as does being at
@@ -1138,6 +1140,7 @@ class Encounter {
     required int dc,
     String? source,
     Map<Combatant, RollMode> modes = const {},
+    Map<Combatant, Cover> cover = const {},
     Map<Combatant, int> manualRolls = const {},
     Map<Combatant, Map<Buff, int>> manualBuffRolls = const {},
     DiceExpression? damage,
@@ -1192,6 +1195,7 @@ class Encounter {
           ability,
           dc,
           chosenMode: modes[target] ?? RollMode.normal,
+          cover: cover[target] ?? Cover.none,
           manualRoll: manualRolls[target],
           manualBuffRolls: manualBuffRolls[target] ?? const {},
           applyConditions: applyConditions,
@@ -1251,6 +1255,7 @@ class Encounter {
     Ability ability,
     int dc, {
     required RollMode chosenMode,
+    required Cover cover,
     required int? manualRoll,
     required Map<Buff, int> manualBuffRolls,
     required bool applyConditions,
@@ -1297,6 +1302,8 @@ class Encounter {
     final bonus = target.saveBonus(ability);
     final modifiers = [
       if (bonus != 0) Modifier('Rettungswurf ${ability.short}', bonus),
+      if (ability == Cover.ability && cover != Cover.none)
+        Modifier(cover.label, cover.bonus),
       for (final buff in target.buffs)
         if (buff.saveBonus case final saveBonus?)
           _buffModifier(buff.name, saveBonus, manualBuffRolls[buff]),

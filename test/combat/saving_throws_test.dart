@@ -2,6 +2,7 @@ import 'package:dmployee/characters/ability.dart';
 import 'package:dmployee/combat/buff.dart';
 import 'package:dmployee/combat/combatant.dart';
 import 'package:dmployee/combat/condition.dart';
+import 'package:dmployee/combat/cover.dart';
 import 'package:dmployee/combat/damage.dart';
 import 'package:dmployee/combat/encounter.dart';
 import 'package:dmployee/combat/encounter_store.dart';
@@ -582,6 +583,47 @@ void main() {
       ]);
       expect(events.single.roll!.total, 10);
       expect(events.single.disadvantageFromExhaustion, isNull);
+    });
+  });
+
+  group('Rettungswurf gegen SG: Deckung', () {
+    test('Halbe Deckung gibt +2, Dreivierteldeckung +5 auf '
+        'GE-Rettungswürfe', () async {
+      final scene = Scene(faces: [10, 10, 10]);
+
+      final events = await scene.encounter.savingThrow(
+        targets: [scene.aria, scene.goblin, scene.ogre],
+        ability: Ability.dexterity,
+        dc: 15,
+        cover: {scene.aria: Cover.half, scene.goblin: Cover.threeQuarters},
+      );
+
+      expect(events[0].roll!.modifiers, [
+        const Modifier('Rettungswurf GE', 2),
+        const Modifier('Halbe Deckung', 2),
+      ]);
+      expect(events[0].roll!.total, 14);
+      expect(
+        events[1].roll!.modifiers.last,
+        const Modifier('Dreivierteldeckung', 5),
+      );
+      expect(events[1].roll!.total, 17);
+      expect(events[2].roll!.total, 9);
+    });
+
+    test('Bei anderen Attributen zählt Deckung nicht', () async {
+      final scene = Scene(faces: [10]);
+
+      final events = await scene.encounter.savingThrow(
+        targets: [scene.ogre],
+        ability: Ability.strength,
+        dc: 15,
+        cover: {scene.ogre: Cover.threeQuarters},
+      );
+
+      expect(events.single.roll!.modifiers, [
+        const Modifier('Rettungswurf ST', 4),
+      ]);
     });
   });
 
