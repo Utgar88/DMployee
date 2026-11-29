@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../characters/ability.dart';
 import '../characters/character.dart';
 import '../characters/character_repository.dart';
 import '../dice/dice_expression.dart';
@@ -135,6 +136,7 @@ class Encounter {
     int initiativeBonus = 0,
     bool isPlayer = false,
     List<Attack> attacks = const [],
+    Map<Ability, int> saveBonuses = const {},
   }) {
     final combatant = Combatant(
       name: name,
@@ -143,6 +145,7 @@ class Encounter {
       initiativeBonus: initiativeBonus,
       isPlayer: isPlayer,
       attacks: attacks,
+      saveBonuses: saveBonuses,
     );
     _combatants.add(combatant);
     unawaited(_save());
@@ -171,6 +174,7 @@ class Encounter {
             initiativeBonus: character.initiativeBonus,
             isPlayer: true,
             attacks: character.attacks,
+            saveBonuses: _saveBonusesOf(character),
           )
           ..characterId = id
           ..hp = character.hp
@@ -193,8 +197,15 @@ class Encounter {
   Combatant? combatantOf(int characterId) =>
       _combatants.where((c) => c.characterId == characterId).firstOrNull;
 
+  /// The saving throw bonuses on [character]'s sheet.
+  static Map<Ability, int> _saveBonusesOf(Character character) => {
+    for (final ability in Ability.values)
+      ability: character.savingThrow(ability),
+  };
+
   /// Takes over changed sheet values of [character] (name, armor class,
-  /// maximum hit points, initiative bonus, attacks) for its combatant. Hit
+  /// maximum hit points, initiative bonus, attacks, saving throws) for its
+  /// combatant. Hit
   /// points stay as they are in the combat (see [edit]). Does nothing if
   /// the character is not in the encounter.
   void applyCharacter(Character character) {
@@ -211,6 +222,7 @@ class Encounter {
       armorClass: character.armorClass,
       maxHp: character.maxHp,
       initiativeBonus: character.initiativeBonus,
+      saveBonuses: _saveBonusesOf(character),
     );
   }
 
@@ -303,6 +315,7 @@ class Encounter {
   }
 
   /// Corrects the values of [combatant]; values left out stay as they are.
+  /// [saveBonuses] replaces all saving throw bonuses at once.
   /// This is not something that happens in the game, so nothing is logged.
   ///
   /// A combatant at full hit points keeps full hit points with a new
@@ -320,6 +333,7 @@ class Encounter {
     int? maxHp,
     int? initiativeBonus,
     bool? isPlayer,
+    Map<Ability, int>? saveBonuses,
   }) {
     final trimmed = name?.trim();
     if (trimmed != null && trimmed.isEmpty) {
@@ -335,6 +349,7 @@ class Encounter {
     if (trimmed != null) combatant.name = trimmed;
     if (armorClass != null) combatant.armorClass = armorClass;
     if (initiativeBonus != null) combatant.initiativeBonus = initiativeBonus;
+    if (saveBonuses != null) combatant.replaceSaveBonuses(saveBonuses);
     if (maxHp != null) {
       final unhurt = combatant.hp == combatant.maxHp;
       combatant

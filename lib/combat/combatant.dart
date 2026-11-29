@@ -1,3 +1,4 @@
+import '../characters/ability.dart';
 import 'attack.dart';
 import 'buff.dart';
 import 'condition.dart';
@@ -13,8 +14,10 @@ class Combatant {
     this.initiativeBonus = 0,
     this.isPlayer = false,
     List<Attack> attacks = const [],
+    Map<Ability, int> saveBonuses = const {},
   }) : hp = maxHp,
-       attacks = List.of(attacks);
+       attacks = List.of(attacks),
+       saveBonuses = _withoutZeros(saveBonuses);
 
   /// Restores a combatant saved with [toJson].
   factory Combatant.fromJson(Map<String, Object?> json) {
@@ -28,6 +31,12 @@ class Combatant {
           for (final attack in json['attacks']! as List)
             Attack.fromJson((attack as Map).cast<String, Object?>()),
         ],
+        // Missing in states saved before saving throw bonuses existed.
+        saveBonuses: {
+          for (final MapEntry(:key, :value)
+              in (json['saveBonuses'] as Map? ?? const {}).entries)
+            ?Ability.values.asNameMap()[key]: value as int,
+        },
       )
       ..hp = json['hp']! as int
       ..tempHp = json['tempHp'] as int? ?? 0
@@ -66,6 +75,24 @@ class Combatant {
   int tempHp = 0;
   int initiativeBonus;
   final List<Attack> attacks;
+
+  /// Saving throw bonus per ability, e.g. `{Ability.dexterity: 2}`; abilities
+  /// missing here have +0. Change them through `Encounter.edit`; characters
+  /// take them from their sheet.
+  Map<Ability, int> saveBonuses;
+
+  /// The saving throw bonus on [ability].
+  int saveBonus(Ability ability) => saveBonuses[ability] ?? 0;
+
+  static Map<Ability, int> _withoutZeros(Map<Ability, int> bonuses) =>
+      Map.unmodifiable({
+        for (final MapEntry(:key, :value) in bonuses.entries)
+          if (value != 0) key: value,
+      });
+
+  /// Replaces all saving throw bonuses; see `Encounter.edit`.
+  void replaceSaveBonuses(Map<Ability, int> bonuses) =>
+      saveBonuses = _withoutZeros(bonuses);
 
   /// Initiative total of the running combat; null while no combat runs.
   int? initiative;
@@ -159,5 +186,8 @@ class Combatant {
     'initiative': initiative,
     'characterId': ?characterId,
     'attacks': [for (final attack in attacks) attack.toJson()],
+    'saveBonuses': {
+      for (final MapEntry(:key, :value) in saveBonuses.entries) key.name: value,
+    },
   };
 }
