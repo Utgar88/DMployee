@@ -1,14 +1,16 @@
+import '../characters/ability.dart';
 import '../dice/dice_roller.dart';
 
 const _cannotAct = 'kann keine Aktionen ausführen';
+const _strengthAndDexterity = {Ability.strength, Ability.dexterity};
 const _criticalUpClose =
     'Treffer aus höchstens 1,5 m sind kritisch (nicht automatisch)';
 
 /// The conditions of the D&D 5e rules.
 ///
 /// Only effects that hold in every situation are applied by the app:
-/// advantage or disadvantage on attack rolls, and the damage resistance of
-/// petrified creatures. Everything that depends on distance or line of
+/// advantage or disadvantage on attack rolls, failed or disadvantaged saving
+/// throws, and the damage resistance of petrified creatures. Everything that depends on distance or line of
 /// sight is given as a hint, and the game master sets it by hand.
 enum Condition {
   blinded(
@@ -34,12 +36,14 @@ enum Condition {
   paralyzed(
     'Gelähmt',
     targetEffect: RollMode.advantage,
+    failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
     targetHint: _criticalUpClose,
   ),
   petrified(
     'Versteinert',
     targetEffect: RollMode.advantage,
+    failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
   ),
   poisoned('Vergiftet', attackerEffect: RollMode.disadvantage),
@@ -53,15 +57,18 @@ enum Condition {
     'Festgesetzt',
     attackerEffect: RollMode.disadvantage,
     targetEffect: RollMode.advantage,
+    saveDisadvantage: {Ability.dexterity},
   ),
   stunned(
     'Betäubt',
     targetEffect: RollMode.advantage,
+    failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
   ),
   unconscious(
     'Bewusstlos',
     targetEffect: RollMode.advantage,
+    failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
     targetHint: _criticalUpClose,
   );
@@ -72,6 +79,8 @@ enum Condition {
     this.targetEffect,
     this.attackerHint,
     this.targetHint,
+    this.failedSaves = const {},
+    this.saveDisadvantage = const {},
   });
 
   /// German name shown in the app.
@@ -90,6 +99,12 @@ enum Condition {
 
   /// Rule for attacks against this condition that the app does not apply.
   final String? targetHint;
+
+  /// Saving throws on these abilities fail without a roll.
+  final Set<Ability> failedSaves;
+
+  /// Saving throws on these abilities have disadvantage.
+  final Set<Ability> saveDisadvantage;
 
   /// The condition stored under [name], or null for an unknown name.
   static Condition? fromName(Object? name) => values.asNameMap()[name];

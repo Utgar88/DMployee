@@ -444,17 +444,25 @@ class Encounter {
     if (rounds != null && rounds < 1) {
       throw ArgumentError.value(rounds, 'rounds', 'must be at least 1');
     }
-    combatant.conditions.removeWhere((c) => c.condition == condition);
-    combatant.conditions.add(ActiveCondition(condition, roundsLeft: rounds));
-    await _log.add(
-      ConditionEvent(
-        name: combatant.name,
-        condition: condition.name,
-        change: EffectChange.added,
-        rounds: rounds,
-      ),
-    );
+    await _log.add(_putCondition(combatant, condition, rounds));
     await _save();
+  }
+
+  /// Gives [combatant] a [condition] and returns the event to log.
+  ConditionEvent _putCondition(
+    Combatant combatant,
+    Condition condition,
+    int? rounds,
+  ) {
+    combatant.conditions
+      ..removeWhere((c) => c.condition == condition)
+      ..add(ActiveCondition(condition, roundsLeft: rounds));
+    return ConditionEvent(
+      name: combatant.name,
+      condition: condition.name,
+      change: EffectChange.added,
+      rounds: rounds,
+    );
   }
 
   /// Takes [condition] from [combatant]; does nothing if they do not have
@@ -832,7 +840,7 @@ class Encounter {
     var extraDamage = const <ExtraDamage>[];
     var damage = 0;
     if (hit) {
-      final weaponRoll = _rollDamage(attack, critical, manualDamage);
+      final weaponRoll = _rollDamage(attack.damage, critical, manualDamage);
       // Bonus damage per damage type; null stands for the attack's type.
       final bonusByType = <String?, List<Modifier>>{};
       final typeNames = <String, String>{};
@@ -1098,6 +1106,216 @@ class Encounter {
     return event;
   }
 
+  /// Saving throws of all [targets] on [ability] against [dc], e.g. a
+  /// dexterity save against Feuerball. Returns one event per target, in the
+  /// order of [targets].
+  ///
+  /// Each target rolls a d20 plus their saving throw bonus (see
+  /// [Combatant.saveBonus]) and the save bonuses of their effects (bonus
+  /// dice are rolled before the d20). A total that reaches [dc] succeeds; a
+  /// natural 20 or 1 has no special effect. [modes] holds advantage or
+  /// disadvantage chosen per target, e.g. for cover.
+  ///
+  /// Unless [applyConditions] is false: conditions like Gelähmt make
+  /// strength and dexterity saves fail without a roll, as does being at
+  /// 0 hit points (unconscious); Festgesetzt gives disadvantage on dexterity
+  /// saves; exhaustion gives disadvantage (2014) or −2 per level (2024).
+  ///
+  /// With [damage], the dice are rolled once for everyone before the saves.
+  /// A failed save takes it all, a success takes what [onSuccess] leaves.
+  /// Resistance against [damageType] applies after that, then the usual
+  /// rules for damage (see [_applyDamage]). Targets who fail and survive get
+  /// [conditionOnFailure], optionally for [conditionRounds].
+  ///
+  /// [manualRolls] holds d20s rolled at the table, [manualBuffRolls] bonus
+  /// dice of effects per target, [manualDamage] the sum of the damage dice.
+  /// Impossible values, no targets, a [dc] below 1 or [conditionRounds]
+  /// below 1 throw an [ArgumentError], a dead target a [StateError]; all of
+  /// them change nothing.
+  Future<List<SavingThrowEvent>> savingThrow({
+    required List<Combatant> targets,
+    required Ability ability,
+    required int dc,
+    String? source,
+    Map<Combatant, RollMode> modes = const {},
+    Map<Combatant, int> manualRolls = const {},
+    Map<Combatant, Map<Buff, int>> manualBuffRolls = const {},
+    DiceExpression? damage,
+    String? damageType,
+    DamageOnSave onSuccess = DamageOnSave.half,
+    int? manualDamage,
+    Condition? conditionOnFailure,
+    int? conditionRounds,
+    bool applyConditions = true,
+  }) async {
+    if (targets.isEmpty) {
+      throw ArgumentError.value(targets, 'targets', 'must not be empty');
+    }
+    if (dc < 1) throw ArgumentError.value(dc, 'dc', 'must be at least 1');
+    if (conditionRounds != null && conditionRounds < 1) {
+      throw ArgumentError.value(
+        conditionRounds,
+        'conditionRounds',
+        'must be at least 1',
+      );
+    }
+    for (final target in targets) {
+      if (target.isDead) throw StateError('${target.name} is dead');
+    }
+    for (final MapEntry(key: target, value: face) in manualRolls.entries) {
+      if (face < 1 || face > 20) {
+        throw ArgumentError.value(
+          face,
+          'manualRolls',
+          '${target.name}: a d20 shows 1 to 20',
+        );
+      }
+    }
+
+    final trimmedSource = source?.trim();
+    final knownSource = trimmedSource == null || trimmedSource.isEmpty
+        ? null
+        : trimmedSource;
+    final trimmedType = damageType?.trim();
+    final knownType = trimmedType == null || trimmedType.isEmpty
+        ? null
+        : trimmedType;
+    final damageRoll = damage == null
+        ? null
+        : _rollDamage(damage, false, manualDamage);
+
+    // Roll everything first, so an impossible value changes nothing.
+    final saves = [
+      for (final target in targets)
+        _rollSave(
+          target,
+          ability,
+          dc,
+          chosenMode: modes[target] ?? RollMode.normal,
+          manualRoll: manualRolls[target],
+          manualBuffRolls: manualBuffRolls[target] ?? const {},
+          applyConditions: applyConditions,
+        ),
+    ];
+
+    final events = <SavingThrowEvent>[];
+    for (final (index, target) in targets.indexed) {
+      final save = saves[index];
+      final rolled = damageRoll == null
+          ? 0
+          : (damageRoll.total < 0 ? 0 : damageRoll.total);
+      final afterSave = save.success ? onSuccess.apply(rolled) : rolled;
+      final damageEffect = damageRoll == null
+          ? null
+          : target.damageEffectFor(knownType);
+      final dealt = adjustDamage(afterSave, damageEffect);
+      final tempHpBefore = target.tempHp;
+      final consequences = _applyDamage(target, dealt);
+
+      final event = SavingThrowEvent(
+        name: target.name,
+        ability: ability,
+        dc: dc,
+        success: save.success,
+        roll: save.roll,
+        autoFailCondition: save.autoFailCondition,
+        source: knownSource,
+        chosenMode: save.chosenMode,
+        conditionDisadvantages: save.conditionDisadvantages,
+        disadvantageFromExhaustion: save.disadvantageFromExhaustion,
+        damageType: damageRoll == null ? null : knownType,
+        damageRoll: damageRoll,
+        onSuccess: damageRoll == null ? null : onSuccess,
+        damage: dealt,
+        damageEffect: damageEffect,
+        tempHpAbsorbed: tempHpBefore - target.tempHp,
+      );
+      events.add(event);
+      await _log.add(event);
+      for (final consequence in consequences) {
+        await _log.add(consequence);
+      }
+      if (!save.success && conditionOnFailure != null && !target.isDead) {
+        await _log.add(
+          _putCondition(target, conditionOnFailure, conditionRounds),
+        );
+      }
+    }
+    await _save();
+    return events;
+  }
+
+  /// The saving throw of [target], without changing anything.
+  _Save _rollSave(
+    Combatant target,
+    Ability ability,
+    int dc, {
+    required RollMode chosenMode,
+    required int? manualRoll,
+    required Map<Buff, int> manualBuffRolls,
+    required bool applyConditions,
+  }) {
+    if (applyConditions) {
+      final failing = target.conditions
+          .map((active) => active.condition)
+          .where((condition) => condition.failedSaves.contains(ability))
+          .firstOrNull;
+      // A creature at 0 hit points is unconscious.
+      final autoFail =
+          failing ??
+          (target.isDown && Condition.unconscious.failedSaves.contains(ability)
+              ? Condition.unconscious
+              : null);
+      if (autoFail != null) {
+        return _Save(
+          success: false,
+          chosenMode: chosenMode,
+          autoFailCondition: autoFail.name,
+        );
+      }
+    }
+
+    final conditionDisadvantages = applyConditions
+        ? [
+            for (final active in target.conditions)
+              if (active.condition.saveDisadvantage.contains(ability))
+                active.condition.name,
+          ]
+        : const <String>[];
+    final exhaustionDisadvantage =
+        applyConditions &&
+        ruleset.exhaustionDisadvantageOnAttacksAndSaves(target.exhaustion);
+    final hasAdvantage = chosenMode == RollMode.advantage;
+    final hasDisadvantage =
+        chosenMode == RollMode.disadvantage ||
+        conditionDisadvantages.isNotEmpty ||
+        exhaustionDisadvantage;
+    final mode = hasAdvantage == hasDisadvantage
+        ? RollMode.normal
+        : (hasAdvantage ? RollMode.advantage : RollMode.disadvantage);
+
+    final bonus = target.saveBonus(ability);
+    final modifiers = [
+      if (bonus != 0) Modifier('Rettungswurf ${ability.short}', bonus),
+      for (final buff in target.buffs)
+        if (buff.saveBonus case final saveBonus?)
+          _buffModifier(buff.name, saveBonus, manualBuffRolls[buff]),
+      if (applyConditions) ?_exhaustionModifier(target),
+    ];
+    final roll = manualRoll != null
+        ? RollRecord.manualD20(manualRoll, mode: mode, modifiers: modifiers)
+        : RollRecord.fromD20(_roller.rollD20(mode: mode, modifiers: modifiers));
+    return _Save(
+      success: roll.total >= dc,
+      chosenMode: chosenMode,
+      roll: roll,
+      conditionDisadvantages: conditionDisadvantages,
+      disadvantageFromExhaustion: exhaustionDisadvantage
+          ? target.exhaustion
+          : null,
+    );
+  }
+
   /// Marks [combatant] as dead once the third death saving throw failed.
   bool _diesFromFailures(Combatant combatant) {
     if (combatant.deathSaveFailures < 3) return false;
@@ -1242,12 +1460,11 @@ class Encounter {
     ];
   }
 
-  RollRecord _rollDamage(Attack attack, bool critical, int? manualSum) {
-    final count = attack.damage.count * (critical ? 2 : 1);
-    final sides = attack.damage.sides;
+  RollRecord _rollDamage(DiceExpression damage, bool critical, int? manualSum) {
+    final count = damage.count * (critical ? 2 : 1);
+    final sides = damage.sides;
     final modifiers = [
-      if (attack.damage.modifier != 0)
-        Modifier('Schadensbonus', attack.damage.modifier),
+      if (damage.modifier != 0) Modifier('Schadensbonus', damage.modifier),
     ];
 
     if (manualSum != null) {
@@ -1265,4 +1482,23 @@ class Encounter {
       ),
     );
   }
+}
+
+/// One rolled saving throw before anything is changed.
+class _Save {
+  const _Save({
+    required this.success,
+    required this.chosenMode,
+    this.roll,
+    this.autoFailCondition,
+    this.conditionDisadvantages = const [],
+    this.disadvantageFromExhaustion,
+  });
+
+  final bool success;
+  final RollMode chosenMode;
+  final RollRecord? roll;
+  final String? autoFailCondition;
+  final List<String> conditionDisadvantages;
+  final int? disadvantageFromExhaustion;
 }
