@@ -250,7 +250,9 @@ class _SavingThrowScreenState extends State<SavingThrowScreen> {
               Text('Betroffene', style: theme.textTheme.titleSmall),
               Text(
                 'Leere d20-Felder würfelt die App. Am Tisch gewürfelte d20 '
-                'eintragen, die Boni kommen automatisch dazu.',
+                'eintragen, die Boni kommen automatisch dazu. Vorteil, Nachteil '
+                'und Deckung hängen von der Lage ab und werden je Betroffenem '
+                'eingestellt.',
                 style: small,
               ),
               for (final (index, combatant) in _candidates)
@@ -352,7 +354,6 @@ class _SavingThrowScreenState extends State<SavingThrowScreen> {
   }
 
   Widget _buildTarget(int index, Combatant combatant) {
-    final small = Theme.of(context).textTheme.bodySmall;
     final selected = _selected.contains(combatant);
     final bonus = combatant.saveBonus(_ability);
 
@@ -444,11 +445,6 @@ class _SavingThrowScreenState extends State<SavingThrowScreen> {
                   formatters: digitsInput,
                   number: true,
                 ),
-              Text(
-                'Deckung und Vorteil hängen von der Lage ab und werden hier '
-                'eingestellt.',
-                style: small,
-              ),
               const SizedBox(height: 8),
             ],
           ],
