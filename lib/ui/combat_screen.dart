@@ -19,6 +19,7 @@ import '../rules/ruleset.dart';
 import 'character_edit_screen.dart';
 import 'exhaustion_dialog.dart';
 import 'menu_button.dart';
+import 'saving_throw_screen.dart';
 import 'spell_slots_dialog.dart';
 
 /// Combat screen: set up combatants, roll initiative, step through turns and
@@ -222,6 +223,21 @@ class _CombatScreenState extends State<CombatScreen> {
     setState(() => _lastAction = line.text);
   }
 
+  Future<void> _savingThrow() async {
+    final events = await Navigator.push<List<SavingThrowEvent>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SavingThrowScreen(encounter: _encounter),
+      ),
+    );
+    if (events == null || !mounted) return;
+    setState(
+      () => _lastAction = events
+          .map((event) => widget.formatter.format(event).text)
+          .join('\n'),
+    );
+  }
+
   Future<void> _changeHp(Combatant combatant) async {
     final event = await showDialog<LogEvent>(
       context: context,
@@ -391,6 +407,16 @@ class _CombatScreenState extends State<CombatScreen> {
                 key: const Key('roll-initiative'),
                 onPressed: _rollInitiative,
                 child: const Text('Initiative würfeln'),
+              ),
+            if (combatants.any((c) => !c.isDead))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  key: const Key('saving-throw'),
+                  onPressed: _savingThrow,
+                  icon: const Icon(Icons.health_and_safety_outlined),
+                  label: const Text('Rettungswurf'),
+                ),
               ),
             if (_lastAction != null)
               Card(
