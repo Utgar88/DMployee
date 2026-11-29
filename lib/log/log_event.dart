@@ -1,3 +1,4 @@
+import '../characters/ability.dart';
 import '../combat/damage.dart';
 import '../dice/dice_roller.dart';
 import '../dice/modifier.dart';
@@ -6,6 +7,7 @@ import 'roll_record.dart';
 part 'combat_events.dart';
 part 'exhaustion_events.dart';
 part 'rest_events.dart';
+part 'saving_throw_events.dart';
 part 'spell_slot_events.dart';
 
 /// Something that happened and is kept in the log.
@@ -42,6 +44,7 @@ sealed class LogEvent {
       HitDieEvent.typeName => HitDieEvent.fromJson(json),
       SpellSlotEvent.typeName => SpellSlotEvent.fromJson(json),
       ExhaustionEvent.typeName => ExhaustionEvent.fromJson(json),
+      SavingThrowEvent.typeName => SavingThrowEvent.fromJson(json),
       _ => UnknownEvent(type, json),
     };
   }

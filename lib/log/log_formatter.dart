@@ -78,6 +78,7 @@ class LogFormatter {
       HitDieEvent() => _hitDie(event),
       SpellSlotEvent() => _spellSlot(event),
       ExhaustionEvent() => _exhaustion(event),
+      SavingThrowEvent() => _savingThrow(event),
       UnknownEvent() => LogLine([
         LogSpan('Unbekannter Eintrag (${event.type})'),
       ]),
@@ -306,6 +307,96 @@ class LogFormatter {
       LogSpan('${event.name} ist $word: '),
       LogSpan('Stufe ${event.after}', details: details),
     ]);
+  }
+
+  LogLine _savingThrow(SavingThrowEvent event) {
+    final save =
+        '${event.ability.short}-Rettungswurf'
+        '${event.source == null ? '' : ' gegen ${event.source}'}';
+    final verb = event.success ? 'schafft den' : 'scheitert';
+    final spans = <LogSpan>[];
+    if (event.roll case final roll?) {
+      spans
+        ..add(
+          LogSpan(
+            '${event.name} $verb${event.success ? '' : ' am'} $save mit ',
+          ),
+        )
+        ..add(
+          LogSpan(
+            '${roll.total}',
+            details: [
+              ...rollDetails(roll),
+              ..._saveModeReasons(event),
+              '${event.success ? 'Geschafft' : 'Gescheitert'} '
+                  'gegen SG ${event.dc}',
+            ],
+          ),
+        );
+    } else {
+      final condition = event.autoFailCondition;
+      spans.addAll([
+        LogSpan('${event.name} scheitert '),
+        LogSpan(
+          'automatisch',
+          details: [
+            if (condition != null)
+              '${event.name} ist ${_conditionWord(condition)}: '
+                  'ST- und GE-Rettungswürfe scheitern automatisch',
+          ],
+        ),
+        LogSpan(' am $save'),
+      ]);
+    }
+
+    final damageRoll = event.damageRoll;
+    if (damageRoll == null) return LogLine(spans);
+    if (event.success && event.onSuccess == DamageOnSave.none) {
+      return LogLine([...spans, const LogSpan(' und erleidet keinen Schaden')]);
+    }
+    final type = event.damageType;
+    final effect = event.damageEffect;
+    return LogLine([
+      ...spans,
+      const LogSpan(' und erleidet '),
+      LogSpan(
+        '${event.damage}',
+        details: [
+          type == null ? 'Schaden:' : 'Schaden ($type):',
+          ...rollDetails(damageRoll),
+          if (event.success)
+            'Rettungswurf geschafft, ${event.onSuccess!.label}: '
+                '${event.rolledDamage} → ${event.damageAfterSave}',
+          if (effect != null)
+            '${effect.label}${type == null ? '' : ' gegen $type'}: '
+                '${event.damageAfterSave} → '
+                '${adjustDamage(event.damageAfterSave, effect)}',
+          if (event.tempHpAbsorbed > 0)
+            'Von temporären TP abgefangen: ${event.tempHpAbsorbed}',
+        ],
+      ),
+      LogSpan(' Schaden${effect == null ? '' : ' (${effect.label})'}'),
+    ]);
+  }
+
+  /// Why a saving throw was rolled with advantage, disadvantage or neither.
+  List<String> _saveModeReasons(SavingThrowEvent event) {
+    var advantage = event.chosenMode == RollMode.advantage;
+    var disadvantage = event.chosenMode == RollMode.disadvantage;
+    final lines = [
+      if (advantage) 'Vorteil: von der Spielleitung gewählt',
+      if (disadvantage) 'Nachteil: von der Spielleitung gewählt',
+      for (final condition in event.conditionDisadvantages)
+        'Nachteil: ${event.name} ist ${_conditionWord(condition)}',
+      ?_exhaustionReason(event.disadvantageFromExhaustion),
+    ];
+    disadvantage |=
+        event.conditionDisadvantages.isNotEmpty ||
+        event.disadvantageFromExhaustion != null;
+    if (advantage && disadvantage) {
+      lines.add('Vorteil und Nachteil heben sich auf');
+    }
+    return lines;
   }
 
   LogLine _spellSlot(SpellSlotEvent event) {

@@ -47,3 +47,26 @@ int adjustDamage(int raw, DamageEffect? effect) {
     DamageEffect.immunity => 0,
   };
 }
+
+/// What a successful saving throw does to the damage of a spell or trap.
+enum DamageOnSave {
+  /// Half damage, rounded down (e.g. Feuerball).
+  half('halber Schaden'),
+
+  /// No damage at all.
+  none('kein Schaden');
+
+  const DamageOnSave(this.label);
+
+  /// German name shown in the app.
+  final String label;
+
+  /// The choice stored under [name], or null for an unknown name.
+  static DamageOnSave? fromName(Object? name) => values.asNameMap()[name];
+
+  /// [rolled] damage after a successful saving throw.
+  int apply(int rolled) => switch (this) {
+    half => rolled ~/ 2,
+    none => 0,
+  };
+}
