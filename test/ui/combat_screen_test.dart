@@ -1,3 +1,4 @@
+import 'package:dmployee/characters/ability.dart';
 import 'package:dmployee/characters/character.dart';
 import 'package:dmployee/characters/character_repository.dart';
 import 'package:dmployee/combat/attack.dart';
@@ -1246,6 +1247,60 @@ void main() {
     });
   });
 
+  group('Kampf-Bildschirm: Rettungswurf-Boni', () {
+    String fieldText(WidgetTester tester, String key) =>
+        tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
+
+    testWidgets('Beim Anlegen lassen sich die Rettungswurf-Boni je Attribut '
+        'eintragen; leere Felder zählen als +0', (tester) async {
+      final scene = Scene([], prepared: false);
+      await scene.pump(tester);
+
+      await tapKey(tester, 'add-combatant');
+      await type(tester, 'combatant-name', 'Oger');
+      await type(tester, 'combatant-ac', '11');
+      await type(tester, 'combatant-hp', '59');
+      await type(tester, 'save-bonus-strength', '+4');
+      await type(tester, 'save-bonus-intelligence', '-3');
+      await tapKey(tester, 'combatant-save');
+
+      final ogre = scene.encounter.combatants.single;
+      expect(ogre.saveBonus(Ability.strength), 4);
+      expect(ogre.saveBonus(Ability.intelligence), -3);
+      expect(ogre.saveBonus(Ability.dexterity), 0);
+    });
+
+    testWidgets('Beim Bearbeiten stehen die Boni in den Feldern und lassen '
+        'sich ändern', (tester) async {
+      final scene = Scene([]);
+      scene.encounter.edit(scene.goblin, saveBonuses: {Ability.dexterity: 2});
+      await scene.pump(tester);
+
+      await tapKey(tester, 'edit-1');
+      expect(fieldText(tester, 'save-bonus-dexterity'), '+2');
+      expect(fieldText(tester, 'save-bonus-strength'), '');
+      await type(tester, 'save-bonus-dexterity', '');
+      await type(tester, 'save-bonus-wisdom', '-1');
+      await tapKey(tester, 'combatant-save');
+
+      expect(scene.goblin.saveBonus(Ability.dexterity), 0);
+      expect(scene.goblin.saveBonus(Ability.wisdom), -1);
+    });
+
+    testWidgets('Ein Bonus, der keine Zahl ist, wird mit einer Meldung '
+        'abgelehnt', (tester) async {
+      final scene = Scene([]);
+      await scene.pump(tester);
+
+      await tapKey(tester, 'edit-1');
+      await type(tester, 'save-bonus-dexterity', '+-');
+      await tapKey(tester, 'combatant-save');
+
+      expect(find.byKey(const Key('form-error')), findsOneWidget);
+      expect(scene.goblin.saveBonus(Ability.dexterity), 0);
+    });
+  });
+
   group('Kampf-Bildschirm: Kämpfer bearbeiten', () {
     String fieldText(WidgetTester tester, String key) =>
         tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
@@ -1302,8 +1357,8 @@ void main() {
       await scene.pump(tester);
 
       await tapKey(tester, 'edit-0');
-      await type(tester, 'combatant-name', 'Arya');
       await tapKey(tester, 'edit-remove-attack-0');
+      await type(tester, 'combatant-name', 'Arya');
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
 

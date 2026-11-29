@@ -10,6 +10,7 @@ import '../dice/dice_roller.dart';
 import '../log/log_event.dart';
 import '../log/log_formatter.dart';
 import 'form_widgets.dart';
+import '../characters/ability.dart';
 import '../characters/character.dart';
 import '../characters/character_repository.dart';
 import '../characters/spell_slots.dart';
@@ -684,6 +685,17 @@ class _CombatantDialogState extends State<_CombatantDialog> {
   final _attack = AttackFields();
   late bool _isPlayer = _editing?.isPlayer ?? false;
 
+  /// One field per ability; empty means +0.
+  late final _saveBonuses = {
+    for (final ability in Ability.values)
+      ability: TextEditingController(
+        text: switch (_editing?.saveBonus(ability) ?? 0) {
+          0 => '',
+          final bonus => formatModifier(bonus),
+        },
+      ),
+  };
+
   /// Stored attacks marked for removal; removed when saving.
   final _removedAttacks = <Attack>{};
   String? _errorText;
@@ -695,7 +707,24 @@ class _CombatantDialogState extends State<_CombatantDialog> {
     _hp.dispose();
     _initiative.dispose();
     _attack.dispose();
+    for (final controller in _saveBonuses.values) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  /// The typed saving throw bonuses; null if one is not a number.
+  Map<Ability, int>? _readSaveBonuses() {
+    final bonuses = <Ability, int>{};
+    for (final MapEntry(key: ability, value: controller)
+        in _saveBonuses.entries) {
+      final text = controller.text.trim();
+      if (text.isEmpty) continue;
+      final bonus = int.tryParse(text);
+      if (bonus == null) return null;
+      bonuses[ability] = bonus;
+    }
+    return bonuses;
   }
 
   void _save() {
@@ -711,6 +740,14 @@ class _CombatantDialogState extends State<_CombatantDialog> {
       );
       return;
     }
+    final saveBonuses = _readSaveBonuses();
+    if (saveBonuses == null) {
+      setState(
+        () => _errorText =
+            'Rettungswurf-Boni müssen Zahlen sein, z. B. +2 oder -1.',
+      );
+      return;
+    }
 
     if (_editing case final combatant?) {
       widget.encounter.edit(
@@ -720,6 +757,7 @@ class _CombatantDialogState extends State<_CombatantDialog> {
         maxHp: hp,
         initiativeBonus: int.tryParse(_initiative.text) ?? 0,
         isPlayer: _isPlayer,
+        saveBonuses: saveBonuses,
       );
       for (final attack in _removedAttacks) {
         widget.encounter.removeAttack(combatant, attack);
@@ -745,6 +783,7 @@ class _CombatantDialogState extends State<_CombatantDialog> {
       initiativeBonus: int.tryParse(_initiative.text) ?? 0,
       isPlayer: _isPlayer,
       attacks: [?attack],
+      saveBonuses: saveBonuses,
     );
     Navigator.pop(context, true);
   }
@@ -791,6 +830,35 @@ class _CombatantDialogState extends State<_CombatantDialog> {
               value: _isPlayer,
               onChanged: (value) => setState(() => _isPlayer = value),
             ),
+            const SizedBox(height: 8),
+            Text(
+              'Rettungswürfe',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            Text(
+              'Boni aus dem Werteblock; leer heißt +0',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            for (final row in [
+              Ability.values.sublist(0, 3),
+              Ability.values.sublist(3),
+            ])
+              Row(
+                children: [
+                  for (final (index, ability) in row.indexed) ...[
+                    if (index > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: inputField(
+                        'save-bonus-${ability.name}',
+                        ability.short,
+                        _saveBonuses[ability]!,
+                        formatters: signedDigitsInput,
+                        number: true,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             const SizedBox(height: 8),
             if (_editing case final combatant?) ...[
               if (combatant.attacks.isNotEmpty)
