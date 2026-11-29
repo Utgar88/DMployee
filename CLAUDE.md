@@ -37,6 +37,7 @@ Alle Dokumentation und das Projektwissen liegen im Obsidian-Vault `/home/dpillic
 - Ereignisse speichern Fakten, keine Sätze. Texte und Details erzeugt ausschließlich der `LogFormatter`.
 - Würfe immer als `RollRecord` ablegen, Modifier immer mit Herkunft (`Modifier('Stärke', 5)`).
 - Der Log zeigt Überschriften je Tag und Session (`lib/log/log_grouping.dart`); Zeilen fließen Wort für Wort, ein antippbarer Wert bleibt beim Wort davor.
+- Sessions: Mit `AppSettings.dailySessions` (voreingestellt an) beginnt jeder Spieltag automatisch eine neue Session; ein Spieltag endet um 6 Uhr früh (`playDay`, `needsNewSession` in `lib/log/log_repository.dart`). Aus: Sessions entstehen nur von Hand. Die Log-Speicher fragen die Einstellung vor jedem Eintrag ab.
 - Neuer Ereignistyp: Unterklasse von `LogEvent` in der Bibliothek `lib/log/log_event.dart` (Datei selbst oder `part` wie `lib/log/combat_events.dart`, da `LogEvent` versiegelt ist), Eintrag in `LogEvent.fromJson`, Fall im `LogFormatter`, Tests in `test/log/`.
 - Tests nutzen `InMemoryLogRepository`; SQLite-Tests laufen über `sqflite_common_ffi`.
 - Emulator: `MAUI_Emulator_API_36` stürzt mit Vulkan ab. Dauerhaft behoben über `~/.android/advancedFeatures.ini` (`Vulkan = off`); diese Datei nicht entfernen.

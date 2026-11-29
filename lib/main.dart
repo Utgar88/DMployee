@@ -33,9 +33,12 @@ Future<AppData> _openStorage() async {
   final database = await openAppDatabase(
     path: p.join(await getDatabasesPath(), 'dmployee.db'),
   );
-  final log = SqliteLogRepository(database);
-  final characters = SqliteCharacterRepository(database);
   final settings = await AppSettings.load(SqliteSettingsRepository(database));
+  final log = SqliteLogRepository(
+    database,
+    dailySessions: () => settings.dailySessions,
+  );
+  final characters = SqliteCharacterRepository(database);
   final encounter = await Encounter.load(
     log: log,
     store: SqliteEncounterStore(database),

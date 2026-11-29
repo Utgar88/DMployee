@@ -29,7 +29,11 @@ DateTime Function() tickingClock() {
 /// The same expectations apply to every kind of log storage.
 void repositoryContract(
   String name,
-  Future<LogRepository> Function(DateTime Function() now) create,
+  Future<LogRepository> Function(
+    DateTime Function() now, {
+    bool Function()? dailySessions,
+  })
+  create,
 ) {
   group('Log-Speicher ($name)', () {
     late LogRepository log;
@@ -123,6 +127,83 @@ void repositoryContract(
       expect(await log.entries(), hasLength(3));
     });
   });
+
+  group('Log-Speicher ($name): neue Session je Spieltag', () {
+    late LogRepository log;
+    late DateTime now;
+    var daily = true;
+
+    setUp(() async {
+      now = DateTime(2026, 11, 22, 19);
+      daily = true;
+      log = await create(() => now, dailySessions: () => daily);
+    });
+    tearDown(() => log.close());
+
+    test('Am nächsten Spieltag beginnt der erste Eintrag eine neue Session '
+        'mit dem Datum des Tages', () async {
+      final first = await log.add(rollEvent(5));
+      now = DateTime(2026, 11, 29, 18);
+      final second = await log.add(rollEvent(6));
+
+      expect(second.sessionId, isNot(first.sessionId));
+      expect((await log.sessions()).map((s) => s.name), [
+        'Session 29.11.2026',
+        'Session 22.11.2026',
+      ]);
+    });
+
+    test('Ein Spieltag endet erst um 6 Uhr früh: Würfe nach Mitternacht '
+        'gehören noch zur Session des Abends', () async {
+      final evening = await log.add(rollEvent(5));
+      now = DateTime(2026, 11, 23, 5, 59);
+      final night = await log.add(rollEvent(6));
+      now = DateTime(2026, 11, 23, 6);
+      final morning = await log.add(rollEvent(7));
+
+      expect(night.sessionId, evening.sessionId);
+      expect(morning.sessionId, isNot(evening.sessionId));
+      expect((await log.activeSession()).name, 'Session 23.11.2026');
+    });
+
+    test('Ohne Session nach Mitternacht trägt die neue Session das Datum '
+        'des Abends', () async {
+      now = DateTime(2026, 11, 23, 1);
+
+      expect((await log.activeSession()).name, 'Session 22.11.2026');
+    });
+
+    test('Eine am selben Spieltag von Hand gestartete Session bleibt '
+        'bestehen', () async {
+      final manual = await log.startSession('Die Mine von Phandelver');
+      now = DateTime(2026, 11, 23, 2);
+      final entry = await log.add(rollEvent(5));
+
+      expect(entry.sessionId, manual.id);
+      expect(await log.sessions(), hasLength(1));
+    });
+
+    test('Ausgeschaltet bleiben neue Einträge in der zuletzt gestarteten '
+        'Session, auch Tage später', () async {
+      daily = false;
+      final first = await log.add(rollEvent(5));
+      now = DateTime(2026, 11, 29, 18);
+      final second = await log.add(rollEvent(6));
+
+      expect(second.sessionId, first.sessionId);
+      expect(await log.sessions(), hasLength(1));
+    });
+
+    test('Die Einstellung gilt sofort, wenn sie geändert wird', () async {
+      daily = false;
+      final first = await log.add(rollEvent(5));
+      now = DateTime(2026, 11, 29, 18);
+      daily = true;
+      final second = await log.add(rollEvent(6));
+
+      expect(second.sessionId, isNot(first.sessionId));
+    });
+  });
 }
 
 void main() {
@@ -130,15 +211,17 @@ void main() {
 
   repositoryContract(
     'Arbeitsspeicher',
-    (now) async => InMemoryLogRepository(now: now),
+    (now, {dailySessions}) async =>
+        InMemoryLogRepository(now: now, dailySessions: dailySessions),
   );
 
   repositoryContract(
     'SQLite',
-    (now) => SqliteLogRepository.open(
+    (now, {dailySessions}) => SqliteLogRepository.open(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
       now: now,
+      dailySessions: dailySessions,
     ),
   );
 

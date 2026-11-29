@@ -18,15 +18,7 @@ class SettingsScreen extends StatelessWidget {
         listenable: settings,
         builder: (context, _) => ListView(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Text(
-                'Regelwerk',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
+            _heading(theme, 'Regelwerk'),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
               child: Text(
@@ -51,9 +43,31 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            _heading(theme, 'Sessions'),
+            SwitchListTile(
+              key: const Key('daily-sessions'),
+              value: settings.dailySessions,
+              onChanged: settings.setDailySessions,
+              title: const Text('Neue Session an jedem Spieltag'),
+              subtitle: const Text(
+                'Der erste Eintrag eines Tages beginnt eine neue Session. '
+                'Ein Spieltag endet um 6 Uhr früh, damit lange Abende '
+                'zusammenbleiben. Aus: Sessions legst du im Log selbst an.',
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _heading(ThemeData theme, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(
+      text,
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: theme.colorScheme.primary,
+      ),
+    ),
+  );
 }

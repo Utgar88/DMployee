@@ -12,8 +12,17 @@ import 'log_repository.dart';
 /// event types need no change to the database structure.
 class SqliteLogRepository implements LogRepository {
   /// Uses an already opened app database (see [openAppDatabase]).
-  SqliteLogRepository(this._database, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  ///
+  /// [dailySessions] is asked before every entry whether each play day gets
+  /// its own session; without it sessions only change by hand.
+  SqliteLogRepository(
+    this._database, {
+    DateTime Function()? now,
+    bool Function()? dailySessions,
+  }) : _now = now ?? DateTime.now,
+       _dailySessions = dailySessions ?? _never;
+
+  static bool _never() => false;
 
   /// Opens (and if needed creates) the app database at [path] and returns
   /// its log.
@@ -23,13 +32,19 @@ class SqliteLogRepository implements LogRepository {
     required String path,
     DatabaseFactory? factory,
     DateTime Function()? now,
+    bool Function()? dailySessions,
   }) async {
     final database = await openAppDatabase(path: path, factory: factory);
-    return SqliteLogRepository(database, now: now);
+    return SqliteLogRepository(
+      database,
+      now: now,
+      dailySessions: dailySessions,
+    );
   }
 
   final Database _database;
   final DateTime Function() _now;
+  final bool Function() _dailySessions;
 
   @override
   Future<Session> startSession(String name) async {
@@ -54,10 +69,12 @@ class SqliteLogRepository implements LogRepository {
       orderBy: 'id DESC',
       limit: 1,
     );
-    if (rows.isEmpty) {
-      return startSession(defaultSessionName(_now()));
+    final latest = rows.isEmpty ? null : _sessionFromRow(rows.single);
+    final now = _now();
+    if (needsNewSession(latest, now, daily: _dailySessions())) {
+      return startSession(defaultSessionName(playDay(now)));
     }
-    return _sessionFromRow(rows.single);
+    return latest!;
   }
 
   @override

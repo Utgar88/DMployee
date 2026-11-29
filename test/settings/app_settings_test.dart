@@ -58,4 +58,41 @@ void main() {
       expect(notified, 1);
     });
   });
+
+  group('Einstellungen: neue Session je Spieltag', () {
+    test('Ohne gespeicherte Wahl beginnt jeder Spieltag eine neue '
+        'Session', () async {
+      expect(
+        (await AppSettings.load(InMemorySettingsRepository())).dailySessions,
+        isTrue,
+      );
+      expect(AppSettings().dailySessions, isTrue);
+    });
+
+    test('Ausschalten gilt sofort, wird gespeichert und ist beim nächsten '
+        'Start wieder so eingestellt', () async {
+      final repository = InMemorySettingsRepository();
+      final settings = await AppSettings.load(repository);
+      var notified = 0;
+      settings.addListener(() => notified++);
+
+      await settings.setDailySessions(false);
+      await settings.setDailySessions(false);
+
+      expect(settings.dailySessions, isFalse);
+      expect(notified, 1);
+      expect(await repository.read('daily_sessions'), 'false');
+      expect((await AppSettings.load(repository)).dailySessions, isFalse);
+    });
+
+    test(
+      'Ein unbekannter gespeicherter Wert ergibt die Voreinstellung',
+      () async {
+        final repository = InMemorySettingsRepository();
+        await repository.write('daily_sessions', 'vielleicht');
+
+        expect((await AppSettings.load(repository)).dailySessions, isTrue);
+      },
+    );
+  });
 }

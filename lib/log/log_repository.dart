@@ -38,8 +38,9 @@ abstract class LogRepository {
   /// All sessions, newest first.
   Future<List<Session>> sessions();
 
-  /// The session new entries go into. Creates one named after today's date
-  /// if none exists yet.
+  /// The session new entries go into. Creates one named after today's
+  /// play day if none exists yet, or, with daily sessions switched on, if
+  /// the last one began on an earlier play day (see [needsNewSession]).
   Future<Session> activeSession();
 
   /// Stores [event] in the [activeSession].
@@ -57,13 +58,40 @@ String defaultSessionName(DateTime date) {
   return 'Session ${two(date.day)}.${two(date.month)}.${date.year}';
 }
 
+/// A play day ends at this hour of the next morning, so a game night past
+/// midnight stays in one session.
+const playDayEndsAtHour = 6;
+
+/// The calendar day a game night at [moment] counts to: before
+/// [playDayEndsAtHour] it is still the previous day.
+DateTime playDay(DateTime moment) {
+  final shifted = moment.subtract(const Duration(hours: playDayEndsAtHour));
+  return DateTime(shifted.year, shifted.month, shifted.day);
+}
+
+/// Whether an entry at [now] needs a new session after [latest]: always if
+/// there is none, with [daily] also when [latest] began on an earlier play
+/// day.
+bool needsNewSession(Session? latest, DateTime now, {required bool daily}) {
+  if (latest == null) return true;
+  return daily && playDay(latest.startedAt) != playDay(now);
+}
+
+bool _never() => false;
+
 /// Keeps the log in memory only. Used in tests; everything is lost when the
 /// app closes.
 class InMemoryLogRepository implements LogRepository {
-  InMemoryLogRepository({DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  /// [dailySessions] is asked before every entry whether each play day gets
+  /// its own session; without it sessions only change by hand.
+  InMemoryLogRepository({
+    DateTime Function()? now,
+    bool Function()? dailySessions,
+  }) : _now = now ?? DateTime.now,
+       _dailySessions = dailySessions ?? _never;
 
   final DateTime Function() _now;
+  final bool Function() _dailySessions;
   final _sessions = <Session>[];
   final _entries = <LogEntry>[];
 
@@ -83,10 +111,12 @@ class InMemoryLogRepository implements LogRepository {
 
   @override
   Future<Session> activeSession() async {
-    if (_sessions.isEmpty) {
-      return startSession(defaultSessionName(_now()));
+    final now = _now();
+    final latest = _sessions.lastOrNull;
+    if (needsNewSession(latest, now, daily: _dailySessions())) {
+      return startSession(defaultSessionName(playDay(now)));
     }
-    return _sessions.last;
+    return latest!;
   }
 
   @override

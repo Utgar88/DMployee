@@ -70,4 +70,24 @@ void main() {
       expect(selected(tester, Ruleset.dnd2024), isTrue);
     });
   });
+
+  group('Einstellungen: Sessions', () {
+    testWidgets('Der Schalter "Neue Session an jedem Spieltag" ist an und '
+        'lässt sich ausschalten', (tester) async {
+      final repository = InMemorySettingsRepository();
+      final settings = await show(tester, repository: repository);
+
+      expect(find.text('Sessions'), findsOneWidget);
+      final toggle = find.byKey(const Key('daily-sessions'));
+      await tester.ensureVisible(toggle);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(settings.dailySessions, isFalse);
+      expect(await repository.read('daily_sessions'), 'false');
+    });
+  });
 }

@@ -8,17 +8,31 @@ import 'settings_repository.dart';
 class AppSettings extends ChangeNotifier {
   /// Settings with default values, kept in memory only.
   AppSettings({SettingsRepository? repository})
-    : this._(repository ?? InMemorySettingsRepository(), Ruleset.standard);
+    : this._(
+        repository ?? InMemorySettingsRepository(),
+        Ruleset.standard,
+        dailySessions: true,
+      );
 
-  AppSettings._(this._repository, this._ruleset);
+  AppSettings._(
+    this._repository,
+    this._ruleset, {
+    required this._dailySessions,
+  });
 
   static const _rulesetKey = 'ruleset';
+  static const _dailySessionsKey = 'daily_sessions';
 
   /// The settings stored in [repository]; missing or unknown values get
   /// their default.
   static Future<AppSettings> load(SettingsRepository repository) async {
     final ruleset = Ruleset.byId(await repository.read(_rulesetKey));
-    return AppSettings._(repository, ruleset ?? Ruleset.standard);
+    final dailySessions = await repository.read(_dailySessionsKey);
+    return AppSettings._(
+      repository,
+      ruleset ?? Ruleset.standard,
+      dailySessions: dailySessions != 'false',
+    );
   }
 
   final SettingsRepository _repository;
@@ -33,5 +47,18 @@ class AppSettings extends ChangeNotifier {
     _ruleset = ruleset;
     notifyListeners();
     await _repository.write(_rulesetKey, ruleset.id);
+  }
+
+  bool _dailySessions;
+
+  /// Whether every play day gets its own session automatically. Off, new
+  /// sessions are only started by hand in the log.
+  bool get dailySessions => _dailySessions;
+
+  Future<void> setDailySessions(bool value) async {
+    if (value == _dailySessions) return;
+    _dailySessions = value;
+    notifyListeners();
+    await _repository.write(_dailySessionsKey, '$value');
   }
 }
