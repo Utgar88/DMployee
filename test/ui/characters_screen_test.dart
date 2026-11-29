@@ -135,4 +135,16 @@ void main() {
       expect(textOf(tester, 'character-stats-0'), 'TP 34/44 · RK 18');
     });
   });
+
+  group('Charakterliste: passive Wahrnehmung', () {
+    testWidgets('Jeder Charakter zeigt seine passive Wahrnehmung', (
+      tester,
+    ) async {
+      final scene = Scene();
+      await scene.save('Aria');
+      await scene.pump(tester);
+
+      expect(textOf(tester, 'character-passive-0'), 'Passive Wahrnehmung 10');
+    });
+  });
 }

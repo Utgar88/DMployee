@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../characters/ability.dart';
 import '../characters/character.dart';
+import '../characters/skill.dart';
+import '../rules/exhaustion_rules.dart';
 import '../characters/character_repository.dart';
 import '../combat/attack.dart';
 import '../combat/encounter.dart';
@@ -62,6 +64,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
 
   static String _blankIfZero(int value) => value == 0 ? '' : '$value';
   late final _saves = {...?_original?.saveProficiencies};
+  late final _skills = <Skill, Proficiency>{...?_original?.skills};
   late final _attacks = [...?_original?.attacks];
   String? _errorText;
 
@@ -105,6 +108,31 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
   int _saveBonus(Ability ability) =>
       _modifier(ability) +
       (_saves.contains(ability) ? proficiencyBonusFor(_typedLevel) : 0);
+
+  int _skillBonus(Skill skill) =>
+      _modifier(skill.ability) +
+      (_skills[skill] ?? Proficiency.none).factor *
+          proficiencyBonusFor(_typedLevel);
+
+  /// Like `Character.passivePerception`, from the typed values.
+  int get _passivePerception =>
+      10 +
+      _skillBonus(Skill.perception) -
+      (widget.encounter.ruleset.exhaustionDisadvantageOnChecks(
+            _original?.exhaustion ?? 0,
+          )
+          ? 5
+          : 0);
+
+  /// Ungeübt → geübt → Expertise → ungeübt.
+  void _cycleSkill(Skill skill) {
+    final next = switch (_skills[skill] ?? Proficiency.none) {
+      Proficiency.none => Proficiency.proficient,
+      Proficiency.proficient => Proficiency.expertise,
+      Proficiency.expertise => Proficiency.none,
+    };
+    setState(() => _skills[skill] = next);
+  }
 
   void _fail(String message) => setState(() => _errorText = message);
 
@@ -164,6 +192,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
             maxHp: maxHp,
             armorClass: armorClass,
             saveProficiencies: _saves,
+            skills: _skills,
             attacks: _attacks,
             hitDie: _hitDie,
             spellSlots: spellSlots,
@@ -179,6 +208,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
             maxHp: maxHp,
             armorClass: armorClass,
             saveProficiencies: _saves,
+            skills: _skills,
             attacks: _attacks,
             hitDie: _hitDie,
             spellSlots: spellSlots,
@@ -334,6 +364,8 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
                     for (final ability in Ability.values)
                       _abilityRow(context, ability),
                     const SizedBox(height: 16),
+                    _skillsSection(context),
+                    const SizedBox(height: 16),
                     _spellSlotsSection(context),
                     const SizedBox(height: 16),
                     Text('Angriffe', style: theme.textTheme.titleMedium),
@@ -426,6 +458,55 @@ class _CharacterEditScreenState extends State<CharacterEditScreen> {
           'Paktmagie (Hexenmeister) kommt bei der kurzen Rast zurück.',
           style: theme.textTheme.bodySmall,
         ),
+      ],
+    );
+  }
+
+  Widget _skillsSection(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Fertigkeiten', style: theme.textTheme.titleMedium),
+        Text(
+          'Antippen wechselt: ungeübt, geübt, Expertise',
+          style: theme.textTheme.bodySmall,
+        ),
+        Text(
+          'Passive Wahrnehmung $_passivePerception',
+          key: const Key('passive-perception'),
+          style: theme.textTheme.bodyMedium,
+        ),
+        for (final skill in Skill.values)
+          Row(
+            children: [
+              IconButton(
+                key: Key('skill-${skill.name}'),
+                tooltip: (_skills[skill] ?? Proficiency.none).label,
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _cycleSkill(skill),
+                icon: Icon(switch (_skills[skill] ?? Proficiency.none) {
+                  Proficiency.none => Icons.radio_button_unchecked,
+                  Proficiency.proficient => Icons.check_circle,
+                  Proficiency.expertise => Icons.stars,
+                }),
+              ),
+              Expanded(
+                child: Text(
+                  '${skill.label} (${skill.ability.short})',
+                  key: Key('skill-label-${skill.name}'),
+                ),
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(
+                  formatModifier(_skillBonus(skill)),
+                  key: Key('skill-bonus-${skill.name}'),
+                  textAlign: TextAlign.end,
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }

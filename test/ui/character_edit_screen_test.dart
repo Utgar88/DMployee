@@ -1,6 +1,7 @@
 import 'package:dmployee/characters/ability.dart';
 import 'package:dmployee/characters/character.dart';
 import 'package:dmployee/characters/character_repository.dart';
+import 'package:dmployee/characters/skill.dart';
 import 'package:dmployee/combat/attack.dart';
 import 'package:dmployee/combat/encounter.dart';
 import 'package:dmployee/dice/dice_expression.dart';
@@ -459,6 +460,65 @@ void main() {
         findsOneWidget,
       );
       expect(await scene.characters.all(), isEmpty);
+    });
+  });
+
+  group('Charakterbogen: Fertigkeiten', () {
+    testWidgets('Jede Fertigkeit steht mit Attribut und Bonus da; ungeübt '
+        'zählt nur der Modifikator', (tester) async {
+      final scene = Scene();
+      await scene.open(tester, await scene.saveAria());
+
+      expect(textOf(tester, 'skill-label-stealth'), 'Heimlichkeit (GE)');
+      expect(textOf(tester, 'skill-bonus-stealth'), '+2');
+      expect(textOf(tester, 'skill-bonus-athletics'), '+3');
+      expect(textOf(tester, 'passive-perception'), 'Passive Wahrnehmung 10');
+    });
+
+    testWidgets('Antippen wechselt ungeübt, geübt, Expertise und zurück; '
+        'Bonus und passive Wahrnehmung folgen', (tester) async {
+      final scene = Scene();
+      await scene.open(tester, await scene.saveAria());
+
+      await tapKey(tester, 'skill-stealth');
+      expect(textOf(tester, 'skill-bonus-stealth'), '+5');
+      await tapKey(tester, 'skill-stealth');
+      expect(textOf(tester, 'skill-bonus-stealth'), '+8');
+      await tapKey(tester, 'skill-stealth');
+      expect(textOf(tester, 'skill-bonus-stealth'), '+2');
+
+      await tapKey(tester, 'skill-perception');
+      expect(textOf(tester, 'passive-perception'), 'Passive Wahrnehmung 13');
+    });
+
+    testWidgets('Der Bonus folgt dem eingetippten Attributswert', (
+      tester,
+    ) async {
+      final scene = Scene();
+      await scene.open(tester, await scene.saveAria());
+
+      await type(tester, 'ability-dexterity', '18');
+
+      expect(textOf(tester, 'skill-bonus-stealth'), '+4');
+    });
+
+    testWidgets('Fertigkeiten werden gespeichert und beim Öffnen wieder '
+        'angezeigt', (tester) async {
+      final scene = Scene();
+      final aria = await scene.saveAria();
+      await scene.open(tester, aria);
+
+      await tapKey(tester, 'skill-stealth');
+      await tapKey(tester, 'skill-perception');
+      await tapKey(tester, 'skill-perception');
+      await tapKey(tester, 'character-save');
+
+      final stored = (await scene.characters.byId(aria.id!))!;
+      expect(stored.proficiencyIn(Skill.stealth), Proficiency.proficient);
+      expect(stored.proficiencyIn(Skill.perception), Proficiency.expertise);
+
+      await scene.open(tester, stored);
+      expect(textOf(tester, 'skill-bonus-perception'), '+6');
     });
   });
 }

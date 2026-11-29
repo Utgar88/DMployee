@@ -225,6 +225,12 @@ class _CharactersScreenState extends State<CharactersScreen> {
                           key: Key('character-hit-dice-$index'),
                           style: theme.textTheme.bodySmall,
                         ),
+                        Text(
+                          'Passive Wahrnehmung '
+                          '${character.passivePerception(widget.encounter.ruleset)}',
+                          key: Key('character-passive-$index'),
+                          style: theme.textTheme.bodySmall,
+                        ),
                         if (character.exhaustion > 0)
                           Text(
                             'Erschöpfung: Stufe ${character.exhaustion}',
