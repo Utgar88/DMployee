@@ -64,6 +64,8 @@ Alle Dokumentation und das Projektwissen liegen im Obsidian-Vault `/home/dpillic
 
 ## Regelwerk
 
+- Regeltexte liegen offline im Vault: `99 Anhänge/SRD 5.1 (D&D 2014).txt` und `99 Anhänge/SRD 5.2.1 (D&D 2024).txt` (durchsuchbar, PDFs daneben; Übersicht in `04 Ressourcen/D&D SRD.md`). Regeln dort nachschlagen, nicht online und nicht aus dem Gedächtnis.
+
 - Wählbar in den Einstellungen (`AppSettings.ruleset`, `lib/settings/`), gespeichert in der Tabelle `settings`. Werte in `lib/rules/ruleset.dart` (`Ruleset`), voreingestellt 2014. Ziel: später alle Regelwerke abbilden.
 - Regeln, die sich zwischen den Regelwerken unterscheiden, fragen das eingestellte Regelwerk ab, statt eine Fassung fest einzubauen. Jede solche Regel bekommt Tests für jedes Regelwerk.
 - Neues Regelwerk: neuer Wert in `Ruleset`; die gespeicherte `id` eines Werts nie ändern.
