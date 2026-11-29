@@ -1,3 +1,5 @@
+import 'package:dmployee/characters/ability.dart';
+import 'package:dmployee/characters/skill.dart';
 import 'package:dmployee/dice/dice_roller.dart';
 import 'package:dmployee/dice/modifier.dart';
 import 'package:dmployee/log/log_event.dart';
@@ -239,6 +241,66 @@ void main() {
       await tester.pumpAndSettle();
 
       expect((await log.activeSession()).name, 'Die Mine von Phandelver');
+    });
+  });
+
+  group('Log-Bildschirm: Überschriften und Umbruch', () {
+    testWidgets('Über den Einträgen steht je Tag und Session eine '
+        'Überschrift', (tester) async {
+      var now = DateTime(2026, 11, 22, 20);
+      final log = InMemoryLogRepository(now: () => now);
+      await log.add(rollEvent([3]));
+      now = DateTime(2026, 11, 29, 11, 30);
+      await log.startSession('Die Mine von Phandelver');
+      await log.add(rollEvent([18]));
+
+      await pumpLogScreen(tester, log);
+
+      final newer = find.text('Sonntag, 29.11.2026 · Die Mine von Phandelver');
+      final older = find.text('Sonntag, 22.11.2026');
+      expect(newer, findsOneWidget);
+      expect(older, findsOneWidget);
+      final y = tester.getTopLeft;
+      expect(y(newer).dy, lessThan(y(find.byKey(const Key('log-line-2'))).dy));
+      expect(y(find.byKey(const Key('log-line-2'))).dy, lessThan(y(older).dy));
+      expect(y(older).dy, lessThan(y(find.byKey(const Key('log-line-1'))).dy));
+    });
+
+    testWidgets('Ein antippbarer Wert bricht nie allein um, sondern bleibt '
+        'beim Wort davor', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final log = InMemoryLogRepository();
+      await log.add(
+        rollEvent([12], modifiers: const [Modifier('Geschicklichkeit', 2)]),
+      );
+      // A long line that has to wrap on a narrow screen.
+      await log.add(
+        AbilityCheckEvent(
+          name: 'Aria',
+          ability: Ability.dexterity,
+          skill: Skill.sleightOfHand,
+          dc: 15,
+          source: 'das sehr alte und verzierte Schloss der Schatzkammer',
+          roll: RollRecord(
+            count: 1,
+            sides: 20,
+            rolls: const [14],
+            mode: RollMode.normal,
+          ),
+        ),
+      );
+
+      await pumpLogScreen(tester, log);
+
+      final value = find.byKey(const Key('log-value-2'));
+      final word = find.descendant(
+        of: find.byKey(const Key('log-line-2')),
+        matching: find.text('mit '),
+      );
+      expect(tester.getCenter(word).dy, tester.getCenter(value).dy);
+      expect(lineText(tester, 2), contains('Schatzkammer mit 14'));
     });
   });
 }

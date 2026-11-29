@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../log/log_formatter.dart';
+import '../log/log_grouping.dart';
 import '../log/log_repository.dart';
 import 'menu_button.dart';
 
-/// Shows the log, newest entry first. Values with details can be tapped to
-/// see how they came about. Entries can be filtered by session.
+/// Shows the log, newest entry first, under a heading per day and session.
+/// Values with details can be tapped to see how they came about. Entries can
+/// be filtered by session.
 class LogScreen extends StatefulWidget {
   const LogScreen({
     super.key,
@@ -146,12 +148,71 @@ class _LogScreenState extends State<LogScreen> {
     if (_entries.isEmpty) {
       return const Center(child: Text('Noch keine Einträge'));
     }
+    final groups = groupLogEntries(_entries, {
+      for (final session in _sessions) session.id: session,
+    });
+    // Headings and entries in one flat list, so the list stays lazy.
+    final items = [
+      for (final group in groups) ...[group.heading, ...group.entries],
+    ];
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      itemCount: _entries.length,
-      itemBuilder: (context, index) => _buildEntry(context, _entries[index]),
+      itemCount: items.length,
+      itemBuilder: (context, index) => switch (items[index]) {
+        final String heading => _buildHeading(context, heading),
+        final LogEntry entry => _buildEntry(context, entry),
+        _ => const SizedBox.shrink(),
+      },
     );
   }
+
+  Widget _buildHeading(BuildContext context, String heading) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 4),
+      child: Text(
+        heading,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
+  /// The pieces of a log line for a [Wrap]: plain text word by word, so it
+  /// flows like normal text, and each tappable value glued to the word
+  /// before it, so a value never stands alone at the start of a line.
+  List<Widget> _linePieces(
+    ThemeData theme,
+    LogEntry entry,
+    LogLine line,
+    List<LogSpan> tappable,
+  ) {
+    final pieces = <Widget>[];
+    String? lastWord;
+    for (final span in line.spans) {
+      if (span.hasDetails) {
+        final value = _buildValue(theme, entry, tappable.indexOf(span), span);
+        if (lastWord != null) {
+          pieces[pieces.length - 1] = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Text(lastWord), value],
+          );
+        } else {
+          pieces.add(value);
+        }
+        lastWord = null;
+        continue;
+      }
+      for (final match in _words.allMatches(span.text)) {
+        lastWord = match.group(0)!;
+        pieces.add(Text(lastWord));
+      }
+    }
+    return pieces;
+  }
+
+  static final _words = RegExp(r'\S+\s*|\s+');
 
   Widget _buildEntry(BuildContext context, LogEntry entry) {
     final theme = Theme.of(context);
@@ -198,13 +259,7 @@ class _LogScreenState extends State<LogScreen> {
                 Wrap(
                   key: Key('log-line-${entry.id}'),
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final span in line.spans)
-                      if (span.hasDetails)
-                        _buildValue(theme, entry, tappable.indexOf(span), span)
-                      else
-                        Text(span.text),
-                  ],
+                  children: _linePieces(theme, entry, line, tappable),
                 ),
                 if (expandedIndex != null)
                   Container(
