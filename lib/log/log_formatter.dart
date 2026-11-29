@@ -79,6 +79,7 @@ class LogFormatter {
       SpellSlotEvent() => _spellSlot(event),
       ExhaustionEvent() => _exhaustion(event),
       SavingThrowEvent() => _savingThrow(event),
+      AbilityCheckEvent() => _abilityCheck(event),
       UnknownEvent() => LogLine([
         LogSpan('Unbekannter Eintrag (${event.type})'),
       ]),
@@ -385,6 +386,63 @@ class LogFormatter {
       ),
       LogSpan(' Schaden${effect == null ? '' : ' (${effect.label})'}'),
     ]);
+  }
+
+  LogLine _abilityCheck(AbilityCheckEvent event) {
+    final skill = event.skill;
+    final check =
+        'Probe auf '
+        '${skill == null ? event.ability.label : '${skill.label} (${event.ability.short})'}'
+        '${event.source == null ? '' : ' für ${event.source}'}';
+    final total = LogSpan(
+      '${event.roll.total}',
+      details: [
+        ...rollDetails(event.roll),
+        ..._modeLines(
+          name: event.name,
+          chosen: event.chosenMode,
+          conditions: event.conditionDisadvantages,
+          exhaustion: event.disadvantageFromExhaustion,
+        ),
+        if (event.dc case final dc?)
+          '${event.success! ? 'Geschafft' : 'Gescheitert'} gegen SG $dc',
+      ],
+    );
+    return switch (event.success) {
+      null => LogLine([LogSpan('${event.name} würfelt eine $check: '), total]),
+      true => LogLine([
+        LogSpan('${event.name} schafft die $check mit '),
+        total,
+      ]),
+      false => LogLine([
+        LogSpan('${event.name} scheitert an der $check mit '),
+        total,
+      ]),
+    };
+  }
+
+  /// Why a roll was made with advantage, disadvantage or neither: the game
+  /// master's choice, [conditions] that gave disadvantage and [exhaustion].
+  List<String> _modeLines({
+    required String name,
+    required RollMode chosen,
+    required List<String> conditions,
+    required int? exhaustion,
+  }) {
+    final advantage = chosen == RollMode.advantage;
+    final disadvantage =
+        chosen == RollMode.disadvantage ||
+        conditions.isNotEmpty ||
+        exhaustion != null;
+    return [
+      if (advantage) 'Vorteil: von der Spielleitung gewählt',
+      if (chosen == RollMode.disadvantage)
+        'Nachteil: von der Spielleitung gewählt',
+      for (final condition in conditions)
+        'Nachteil: $name ist ${_conditionWord(condition)}',
+      ?_exhaustionReason(exhaustion),
+      if (advantage && disadvantage) 'Vorteil und Nachteil heben sich auf',
+    ];
   }
 
   /// Why a saving throw was rolled with advantage, disadvantage or neither.

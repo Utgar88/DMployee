@@ -1,9 +1,11 @@
 import '../characters/ability.dart';
+import '../characters/skill.dart';
 import '../combat/damage.dart';
 import '../dice/dice_roller.dart';
 import '../dice/modifier.dart';
 import 'roll_record.dart';
 
+part 'ability_check_events.dart';
 part 'combat_events.dart';
 part 'exhaustion_events.dart';
 part 'rest_events.dart';
@@ -45,6 +47,7 @@ sealed class LogEvent {
       SpellSlotEvent.typeName => SpellSlotEvent.fromJson(json),
       ExhaustionEvent.typeName => ExhaustionEvent.fromJson(json),
       SavingThrowEvent.typeName => SavingThrowEvent.fromJson(json),
+      AbilityCheckEvent.typeName => AbilityCheckEvent.fromJson(json),
       _ => UnknownEvent(type, json),
     };
   }
