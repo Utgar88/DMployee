@@ -10,6 +10,7 @@ import '../log/log_event.dart';
 import '../log/log_repository.dart';
 import '../log/roll_record.dart';
 import '../rules/exhaustion_rules.dart';
+import '../rules/initiative_rules.dart';
 import '../rules/ruleset.dart';
 import '../settings/app_settings.dart';
 import 'attack.dart';
@@ -667,12 +668,21 @@ class Encounter {
   Future<void> rollInitiative({Map<Combatant, int> manual = const {}}) async {
     final rolls = <Combatant, RollRecord>{};
     final disadvantaged = <Combatant>{};
+    final advantageFrom = <Combatant, List<String>>{};
+    final disadvantageFrom = <Combatant, List<String>>{};
     for (final combatant in _combatants) {
       // Initiative is a dexterity check.
       final level = combatant.exhaustion;
-      final disadvantage = ruleset.exhaustionDisadvantageOnChecks(level);
-      if (disadvantage) disadvantaged.add(combatant);
-      final mode = disadvantage ? RollMode.disadvantage : RollMode.normal;
+      final exhausted = ruleset.exhaustionDisadvantageOnChecks(level);
+      if (exhausted) disadvantaged.add(combatant);
+      final (advantages, disadvantages) = _initiativeConditions(combatant);
+      advantageFrom[combatant] = advantages;
+      disadvantageFrom[combatant] = disadvantages;
+      final hasAdvantage = advantages.isNotEmpty;
+      final hasDisadvantage = exhausted || disadvantages.isNotEmpty;
+      final mode = hasAdvantage == hasDisadvantage
+          ? RollMode.normal
+          : (hasAdvantage ? RollMode.advantage : RollMode.disadvantage);
       final modifiers = [
         if (combatant.initiativeBonus != 0)
           Modifier('Initiative', combatant.initiativeBonus),
@@ -714,11 +724,41 @@ class Encounter {
             disadvantageFromExhaustion: disadvantaged.contains(combatant)
                 ? combatant.exhaustion
                 : null,
+            advantageFrom: advantageFrom[combatant]!,
+            disadvantageFrom: disadvantageFrom[combatant]!,
           ),
       ]),
     );
     await _log.add(RoundEvent(_round));
     await _save();
+  }
+
+  /// Conditions of [combatant] that give advantage and disadvantage on
+  /// initiative: Vergiftet in both rule books; under the 2024 rules also
+  /// Unsichtbar (advantage) and everything incapacitating, including being
+  /// at 0 hit points (disadvantage).
+  (List<String>, List<String>) _initiativeConditions(Combatant combatant) {
+    final conditions = [
+      for (final active in combatant.conditions) active.condition,
+    ];
+    final incapacitated = ruleset.incapacitatedDisadvantageOnInitiative;
+    return (
+      [
+        if (ruleset.invisibleAdvantageOnInitiative &&
+            conditions.contains(Condition.invisible))
+          Condition.invisible.name,
+      ],
+      [
+        for (final condition in conditions)
+          if (condition.checkDisadvantage ||
+              (incapacitated && condition.incapacitates))
+            condition.name,
+        if (incapacitated &&
+            combatant.isDown &&
+            !conditions.contains(Condition.unconscious))
+          Condition.unconscious.name,
+      ],
+    );
   }
 
   /// Passes the turn to the next combatant who still takes turns: everyone

@@ -223,6 +223,8 @@ class InitiativeEntry {
     required this.name,
     required this.roll,
     this.disadvantageFromExhaustion,
+    this.advantageFrom = const [],
+    this.disadvantageFrom = const [],
   });
 
   final String name;
@@ -230,7 +232,18 @@ class InitiativeEntry {
 
   /// Exhaustion level that gave disadvantage on the roll; null if none did.
   final int? disadvantageFromExhaustion;
+
+  /// Names of the `Condition` values that gave advantage, e.g. `invisible`.
+  final List<String> advantageFrom;
+
+  /// Names of the `Condition` values that gave disadvantage, e.g.
+  /// `poisoned`.
+  final List<String> disadvantageFrom;
 }
+
+List<String> _names(Object? json) => [
+  for (final name in json as List? ?? const []) name as String,
+];
 
 /// Initiative was rolled; [entries] are in turn order.
 class InitiativeEvent extends LogEvent {
@@ -244,6 +257,8 @@ class InitiativeEvent extends LogEvent {
           roll: _roll(entry['roll']),
           disadvantageFromExhaustion:
               entry['disadvantageFromExhaustion'] as int?,
+          advantageFrom: _names(entry['advantageFrom']),
+          disadvantageFrom: _names(entry['disadvantageFrom']),
         ),
     ]);
   }
@@ -263,6 +278,10 @@ class InitiativeEvent extends LogEvent {
           'name': entry.name,
           'roll': entry.roll.toJson(),
           'disadvantageFromExhaustion': ?entry.disadvantageFromExhaustion,
+          if (entry.advantageFrom.isNotEmpty)
+            'advantageFrom': entry.advantageFrom,
+          if (entry.disadvantageFrom.isNotEmpty)
+            'disadvantageFrom': entry.disadvantageFrom,
         },
     ],
   };

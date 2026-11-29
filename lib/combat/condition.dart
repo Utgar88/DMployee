@@ -2,6 +2,9 @@ import '../characters/ability.dart';
 import '../dice/dice_roller.dart';
 
 const _cannotAct = 'kann keine Aktionen ausführen';
+const _whileFearInSight =
+    'Nachteil, solange die Quelle der Furcht in Sicht ist '
+    '(selbst einstellen)';
 const _strengthAndDexterity = {Ability.strength, Ability.dexterity};
 const _criticalUpClose =
     'Treffer aus höchstens 1,5 m sind kritisch (nicht automatisch)';
@@ -10,24 +13,25 @@ const _criticalUpClose =
 ///
 /// Only effects that hold in every situation are applied by the app:
 /// advantage or disadvantage on attack rolls, failed or disadvantaged saving
-/// throws, and the damage resistance of petrified creatures. Everything that depends on distance or line of
+/// throws, disadvantage on ability checks, effects on initiative, and the
+/// damage resistance of petrified creatures. Everything that depends on distance or line of
 /// sight is given as a hint, and the game master sets it by hand.
 enum Condition {
   blinded(
     'Blind',
     attackerEffect: RollMode.disadvantage,
     targetEffect: RollMode.advantage,
+    checkHint: 'scheitert automatisch, wenn Sehen nötig ist',
   ),
   charmed('Bezaubert', attackerHint: 'kann den Bezaubernden nicht angreifen'),
-  deafened('Taub'),
+  deafened('Taub', checkHint: 'scheitert automatisch, wenn Hören nötig ist'),
   frightened(
     'Verängstigt',
-    attackerHint:
-        'Nachteil, solange die Quelle der Furcht in Sicht ist '
-        '(selbst einstellen)',
+    attackerHint: _whileFearInSight,
+    checkHint: _whileFearInSight,
   ),
   grappled('Gepackt'),
-  incapacitated('Kampfunfähig', attackerHint: _cannotAct),
+  incapacitated('Kampfunfähig', attackerHint: _cannotAct, incapacitates: true),
   invisible(
     'Unsichtbar',
     attackerEffect: RollMode.advantage,
@@ -39,14 +43,20 @@ enum Condition {
     failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
     targetHint: _criticalUpClose,
+    incapacitates: true,
   ),
   petrified(
     'Versteinert',
     targetEffect: RollMode.advantage,
     failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
+    incapacitates: true,
   ),
-  poisoned('Vergiftet', attackerEffect: RollMode.disadvantage),
+  poisoned(
+    'Vergiftet',
+    attackerEffect: RollMode.disadvantage,
+    checkDisadvantage: true,
+  ),
   prone(
     'Liegend',
     attackerEffect: RollMode.disadvantage,
@@ -64,6 +74,7 @@ enum Condition {
     targetEffect: RollMode.advantage,
     failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
+    incapacitates: true,
   ),
   unconscious(
     'Bewusstlos',
@@ -71,6 +82,7 @@ enum Condition {
     failedSaves: _strengthAndDexterity,
     attackerHint: _cannotAct,
     targetHint: _criticalUpClose,
+    incapacitates: true,
   );
 
   const Condition(
@@ -81,6 +93,9 @@ enum Condition {
     this.targetHint,
     this.failedSaves = const {},
     this.saveDisadvantage = const {},
+    this.checkDisadvantage = false,
+    this.checkHint,
+    this.incapacitates = false,
   });
 
   /// German name shown in the app.
@@ -105,6 +120,16 @@ enum Condition {
 
   /// Saving throws on these abilities have disadvantage.
   final Set<Ability> saveDisadvantage;
+
+  /// Disadvantage on every ability check, including initiative.
+  final bool checkDisadvantage;
+
+  /// Rule for ability checks that the app does not apply.
+  final String? checkHint;
+
+  /// The creature is (also) incapacitated, which matters for initiative
+  /// under the 2024 rules.
+  final bool incapacitates;
 
   /// The condition stored under [name], or null for an unknown name.
   static Condition? fromName(Object? name) => values.asNameMap()[name];

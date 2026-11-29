@@ -167,7 +167,15 @@ class LogFormatter {
           '${entry.roll.total}',
           details: [
             ...rollDetails(entry.roll),
+            for (final condition in entry.advantageFrom)
+              'Vorteil: ${entry.name} ist ${_conditionWord(condition)}',
+            for (final condition in entry.disadvantageFrom)
+              'Nachteil: ${entry.name} ist ${_conditionWord(condition)}',
             ?_exhaustionReason(entry.disadvantageFromExhaustion),
+            if (entry.advantageFrom.isNotEmpty &&
+                (entry.disadvantageFrom.isNotEmpty ||
+                    entry.disadvantageFromExhaustion != null))
+              'Vorteil und Nachteil heben sich auf',
           ],
         ),
       ],
