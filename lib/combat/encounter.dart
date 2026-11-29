@@ -77,7 +77,8 @@ class Encounter {
   }) : _roller = roller ?? DiceRoller();
 
   /// The combat as it was last saved in [store]. Starts empty if nothing
-  /// was saved yet or the saved state cannot be read.
+  /// was saved yet or the saved state cannot be read. Combatants of stored
+  /// characters take their saving throws from the character sheet.
   static Future<Encounter> load({
     required LogRepository log,
     required EncounterStore store,
@@ -94,6 +95,18 @@ class Encounter {
     );
     final state = await store.load();
     if (state != null) encounter._restore(state);
+    // Saving throws are sheet values; states saved before they existed
+    // lack them, and the sheet is what counts anyway.
+    if (characters != null) {
+      for (final combatant in encounter._combatants) {
+        final id = combatant.characterId;
+        if (id == null) continue;
+        final character = await characters.byId(id);
+        if (character != null) {
+          combatant.replaceSaveBonuses(_saveBonusesOf(character));
+        }
+      }
+    }
     return encounter;
   }
 

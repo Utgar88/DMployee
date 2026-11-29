@@ -122,6 +122,33 @@ void main() {
       expect(combatant.saveBonus(Ability.wisdom), 0);
     });
 
+    test('Ein Charakter, der schon vor den Rettungswurf-Boni im Kampf war, '
+        'bekommt sie beim Laden des Kampfstands von seinem Bogen', () async {
+      final aria = await saveAria();
+      final store = InMemoryEncounterStore();
+      final old = Combatant(
+        name: 'Aria',
+        armorClass: 18,
+        maxHp: 44,
+        isPlayer: true,
+      )..characterId = aria.id;
+      await store.save({
+        'round': 0,
+        'current': null,
+        'combatants': [old.toJson()..remove('saveBonuses')],
+      });
+
+      final loaded = await Encounter.load(
+        log: InMemoryLogRepository(),
+        store: store,
+        characters: characters,
+      );
+
+      final combatant = loaded.combatants.single;
+      expect(combatant.saveBonus(Ability.strength), 6);
+      expect(combatant.saveBonus(Ability.dexterity), 2);
+    });
+
     test('Ein geänderter Bogen ändert die Rettungswürfe im Kampf', () async {
       final aria = await saveAria();
       final combatant = encounter.addCharacter(aria);
