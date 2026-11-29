@@ -2,13 +2,14 @@ import '../combat/attack.dart';
 import '../rules/exhaustion_rules.dart';
 import '../rules/ruleset.dart';
 import 'ability.dart';
+import 'skill.dart';
 
 /// A player character as the game master keeps it between sessions: fixed
 /// values from the character sheet plus the current state (hit points,
 /// death saving throws), which combat changes.
 ///
-/// Derived values (modifiers, proficiency bonus, initiative, saving throws)
-/// are calculated, never stored.
+/// Derived values (modifiers, proficiency bonus, initiative, saving throws,
+/// skill bonuses, passive perception) are calculated, never stored.
 class Character {
   /// Throws an [ArgumentError] for an empty [name], a [level] outside 1 to
   /// 20, ability scores outside 1 to 30, [maxHp] below 1, [armorClass]
@@ -24,6 +25,7 @@ class Character {
     required this.maxHp,
     required this.armorClass,
     Set<Ability> saveProficiencies = const {},
+    Map<Skill, Proficiency> skills = const {},
     List<Attack> attacks = const [],
     this.hitDie = 8,
     Map<int, int> spellSlots = const {},
@@ -38,6 +40,10 @@ class Character {
            ability: abilityScores[ability] ?? 10,
        }),
        saveProficiencies = Set.unmodifiable(saveProficiencies),
+       skills = Map.unmodifiable({
+         for (final MapEntry(:key, :value) in skills.entries)
+           if (value != Proficiency.none) key: value,
+       }),
        attacks = List.unmodifiable(attacks),
        spellSlots = Map.unmodifiable({
          for (final MapEntry(:key, :value) in spellSlots.entries)
@@ -108,6 +114,16 @@ class Character {
           for (final name in json['saveProficiencies'] as List? ?? const [])
             ?Ability.values.asNameMap()[name],
         },
+        // Missing in characters saved before skills existed.
+        skills: {
+          for (final MapEntry(:key, :value)
+              in (json['skills'] as Map? ?? const {}).entries)
+            if ((Skill.fromName(key), Proficiency.fromName(value)) case (
+              final skill?,
+              final proficiency?,
+            ))
+              skill: proficiency,
+        },
         attacks: [
           for (final attack in json['attacks'] as List? ?? const [])
             Attack.fromJson((attack as Map).cast<String, Object?>()),
@@ -148,6 +164,10 @@ class Character {
 
   /// Abilities whose saving throws add the proficiency bonus.
   final Set<Ability> saveProficiencies;
+
+  /// Skills the character is proficient in or has expertise in; all others
+  /// are left out.
+  final Map<Skill, Proficiency> skills;
   final List<Attack> attacks;
 
   /// The possible hit dice: d6, d8, d10 and d12.
@@ -223,6 +243,24 @@ class Character {
       modifier(ability) +
       (saveProficiencies.contains(ability) ? proficiencyBonus : 0);
 
+  Proficiency proficiencyIn(Skill skill) => skills[skill] ?? Proficiency.none;
+
+  /// Bonus on an ability check with [skill]: the modifier of its ability
+  /// plus the proficiency bonus once (proficient) or twice (expertise).
+  int skillBonus(Skill skill) =>
+      modifier(skill.ability) + proficiencyIn(skill).factor * proficiencyBonus;
+
+  /// Bonus on an ability check without a skill: the modifier.
+  int abilityCheckBonus(Ability ability) => modifier(ability);
+
+  /// 10 plus the bonus on Wahrnehmung; 5 less with disadvantage on ability
+  /// checks, which exhaustion gives under the 2014 rules (SRD 5.1 "Passive
+  /// Checks", SRD 5.2.1 "Passive Perception").
+  int passivePerception(Ruleset ruleset) =>
+      10 +
+      skillBonus(Skill.perception) -
+      (ruleset.exhaustionDisadvantageOnChecks(exhaustion) ? 5 : 0);
+
   /// `Kämpferin 5`, or `Stufe 5` without a class.
   String get classAndLevel =>
       characterClass.isEmpty ? 'Stufe $level' : '$characterClass $level';
@@ -242,6 +280,7 @@ class Character {
     int? maxHp,
     int? armorClass,
     Set<Ability>? saveProficiencies,
+    Map<Skill, Proficiency>? skills,
     List<Attack>? attacks,
     int? hitDie,
     Map<int, int>? spellSlots,
@@ -261,6 +300,7 @@ class Character {
         maxHp: newMaxHp,
         armorClass: armorClass ?? this.armorClass,
         saveProficiencies: saveProficiencies ?? this.saveProficiencies,
+        skills: skills ?? this.skills,
         attacks: attacks ?? this.attacks,
         hitDie: hitDie ?? this.hitDie,
         spellSlots: spellSlots ?? this.spellSlots,
@@ -293,6 +333,11 @@ class Character {
     'saveProficiencies': [
       for (final ability in saveProficiencies) ability.name,
     ],
+    if (skills.isNotEmpty)
+      'skills': {
+        for (final MapEntry(:key, :value) in skills.entries)
+          key.name: value.name,
+      },
     'attacks': [for (final attack in attacks) attack.toJson()],
     'hitDie': hitDie,
     'hp': hp,
