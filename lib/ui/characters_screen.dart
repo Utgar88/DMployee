@@ -5,8 +5,10 @@ import '../characters/character_repository.dart';
 import '../characters/exhaustion.dart';
 import '../characters/rest.dart';
 import '../characters/spell_slots.dart';
+import '../checks/ability_check.dart';
 import '../combat/encounter.dart';
 import '../log/log_event.dart';
+import 'ability_check_screen.dart';
 import 'character_edit_screen.dart';
 import 'exhaustion_dialog.dart';
 import 'rest_screens.dart';
@@ -22,6 +24,7 @@ class CharactersScreen extends StatefulWidget {
     this.rests,
     this.spellSlots,
     this.exhaustion,
+    this.checks,
   });
 
   final CharacterRepository characters;
@@ -35,6 +38,9 @@ class CharactersScreen extends StatefulWidget {
 
   /// Changing exhaustion; without it the list offers no button for it.
   final ExhaustionService? exhaustion;
+
+  /// Ability checks; without it there is no button for them.
+  final AbilityCheckService? checks;
 
   @override
   State<CharactersScreen> createState() => _CharactersScreenState();
@@ -92,6 +98,27 @@ class _CharactersScreenState extends State<CharactersScreen> {
     );
   }
 
+  Future<void> _check(AbilityCheckService checks, List<Character> list) async {
+    final events = await Navigator.push<List<AbilityCheckEvent>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AbilityCheckScreen(
+          checks: checks,
+          candidates: [
+            for (final character in list)
+              if (!character.isDead)
+                CheckCandidate(
+                  character: character,
+                  combatant: widget.encounter.combatantOf(character.id!),
+                ),
+          ],
+        ),
+      ),
+    );
+    if (events == null || !mounted) return;
+    await showCheckResults(context, events);
+  }
+
   Future<void> _rest(RestService rests, List<Character> list) async {
     final messenger = ScaffoldMessenger.of(context);
     if (widget.encounter.isRunning) {
@@ -135,6 +162,15 @@ class _CharactersScreenState extends State<CharactersScreen> {
       appBar: AppBar(
         title: const Text('Charaktere'),
         actions: [
+          if (widget.checks case final checks?)
+            IconButton(
+              key: const Key('ability-check'),
+              tooltip: 'Probe',
+              onPressed: list == null || list.isEmpty
+                  ? null
+                  : () => _check(checks, list),
+              icon: const Icon(Icons.casino_outlined),
+            ),
           if (rests != null)
             IconButton(
               key: const Key('rest'),

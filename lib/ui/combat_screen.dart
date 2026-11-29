@@ -14,8 +14,10 @@ import '../characters/ability.dart';
 import '../characters/character.dart';
 import '../characters/character_repository.dart';
 import '../characters/spell_slots.dart';
+import '../checks/ability_check.dart';
 import '../rules/exhaustion_rules.dart';
 import '../rules/ruleset.dart';
+import 'ability_check_screen.dart';
 import 'character_edit_screen.dart';
 import 'exhaustion_dialog.dart';
 import 'menu_button.dart';
@@ -30,6 +32,7 @@ class CombatScreen extends StatefulWidget {
     required this.encounter,
     this.characters,
     this.spellSlots,
+    this.checks,
     this.formatter = const LogFormatter(),
     this.onOpenMenu,
   });
@@ -42,6 +45,9 @@ class CombatScreen extends StatefulWidget {
 
   /// Using spell slots of characters; without it there is no button.
   final SpellSlotService? spellSlots;
+
+  /// Ability checks; without it there is no button for them.
+  final AbilityCheckService? checks;
   final LogFormatter formatter;
 
   /// Opens the app menu; without it the app bar has no menu button.
@@ -238,6 +244,32 @@ class _CombatScreenState extends State<CombatScreen> {
     );
   }
 
+  Future<void> _abilityCheck(AbilityCheckService checks) async {
+    final candidates = <CheckCandidate>[];
+    for (final combatant in _encounter.combatants) {
+      if (combatant.isDead) continue;
+      final id = combatant.characterId;
+      final character = id == null ? null : await widget.characters?.byId(id);
+      candidates.add(
+        CheckCandidate(character: character, combatant: combatant),
+      );
+    }
+    if (!mounted) return;
+    final events = await Navigator.push<List<AbilityCheckEvent>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            AbilityCheckScreen(checks: checks, candidates: candidates),
+      ),
+    );
+    if (events == null || !mounted) return;
+    setState(
+      () => _lastAction = events
+          .map((event) => widget.formatter.format(event).text)
+          .join('\n'),
+    );
+  }
+
   Future<void> _changeHp(Combatant combatant) async {
     final event = await showDialog<LogEvent>(
       context: context,
@@ -411,11 +443,28 @@ class _CombatScreenState extends State<CombatScreen> {
             if (combatants.any((c) => !c.isDead))
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton.icon(
-                  key: const Key('saving-throw'),
-                  onPressed: _savingThrow,
-                  icon: const Icon(Icons.health_and_safety_outlined),
-                  label: const Text('Rettungswurf'),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('saving-throw'),
+                        onPressed: _savingThrow,
+                        icon: const Icon(Icons.health_and_safety_outlined),
+                        label: const Text('Rettungswurf'),
+                      ),
+                    ),
+                    if (widget.checks case final checks?) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('ability-check'),
+                          onPressed: () => _abilityCheck(checks),
+                          icon: const Icon(Icons.casino_outlined),
+                          label: const Text('Probe'),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             if (_lastAction != null)

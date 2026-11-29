@@ -4,6 +4,7 @@ import '../characters/character_repository.dart';
 import '../characters/exhaustion.dart';
 import '../characters/rest.dart';
 import '../characters/spell_slots.dart';
+import '../checks/ability_check.dart';
 import '../combat/encounter.dart';
 import '../log/log_repository.dart';
 import '../settings/app_settings.dart';
@@ -75,6 +76,11 @@ class _HomeScreenState extends State<HomeScreen> {
     encounter: _encounter,
   );
 
+  late final _checks = AbilityCheckService(
+    log: widget.log,
+    settings: _settings,
+  );
+
   int _index = 0;
 
   /// Counts openings of the log tab so it reloads its entries each time.
@@ -93,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
           rests: _rests,
           spellSlots: _spellSlots,
           exhaustion: _exhaustion,
+          checks: _checks,
         ),
       ),
     );
@@ -155,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
             encounter: _encounter,
             characters: _characters,
             spellSlots: _spellSlots,
+            checks: _checks,
             onOpenMenu: _openMenu,
           ),
           LogScreen(
