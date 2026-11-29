@@ -49,6 +49,7 @@ Alle Dokumentation und das Projektwissen liegen im Obsidian-Vault `/home/dpillic
 - Schaden immer über `Encounter._applyDamage` abziehen (Angriff und direkter Schaden nutzen dieselbe Stelle), damit die Regeln für 0 TP greifen: Monster gehen zu Boden, Spielercharaktere (`isPlayer`) machen Todesrettungswürfe.
 - Zustände (`lib/combat/condition.dart`), Effekte/Buffs (`lib/combat/buff.dart`) und Resistenzen (`lib/combat/damage.dart`): Die App wendet nur an, was in jeder Lage gilt. Regeln, die von Abstand oder Sicht abhängen, werden als Hinweis angezeigt und von der Spielleitung eingestellt.
 - Dauern zählen am Ende des Zugs des betroffenen Kämpfers herunter (`Encounter._endTurn`); neue Dinge mit Dauer dort einhängen.
+- Rettungswürfe gegen SG über `Encounter.savingThrow` (mehrere Betroffene, gemeinsamer Schaden über `_applyDamage`, optional Zustand bei Misserfolg). Boni je Attribut stehen in `Combatant.saveBonuses`; bei Charakteren kommen sie immer vom Bogen (`addCharacter`, `applyCharacter`, `Encounter.load`). Wirkung von Zuständen auf Rettungswürfe steht am `Condition` selbst (`failedSaves`, `saveDisadvantage`); Deckung (`lib/combat/cover.dart`) stellt die Spielleitung je Betroffenem ein.
 - Der Kampfstand wird nach jeder Änderung gespeichert (`EncounterStore`, Tabelle `encounter_state`). Änderungen am Kampf deshalb immer über Methoden von `Encounter` machen, nie direkt an `Combatant` aus dem Bildschirm heraus; neue Felder in `toJson`/`fromJson` aufnehmen.
 
 ## Charaktere
